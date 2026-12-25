@@ -123,7 +123,9 @@ public partial class MainWindow : System.Windows.Window, IDisposable
     {
         _ = Dispatcher.InvokeAsync(() =>
         {
-            if (!_disposed && MotionSettings.IsReducedMotion)
+            if (_disposed) return;
+            PlayStatusDotPulse();
+            if (MotionSettings.IsReducedMotion || !MotionSettings.IsWindowActive)
             {
                 _pageTransitions.ShowInitial(_viewModel.CurrentSection);
                 UpdateNavSelection(_viewModel.CurrentSection, animate: false);
@@ -335,7 +337,9 @@ public partial class MainWindow : System.Windows.Window, IDisposable
         if (args.PropertyName == nameof(MainWindowViewModel.CurrentSection))
         {
             _pageTransitions.TransitionTo(_viewModel.CurrentSection);
-            UpdateNavSelection(_viewModel.CurrentSection, animate: true);
+            UpdateNavSelection(_viewModel.CurrentSection, animate: MotionSettings.IsWindowActive);
+            if (MotionSettings.IsWindowActive && _viewModel.CurrentSection == MainSection.Devices)
+                DevicesPage.TriggerDiscoveryPulse();
         }
 
         if (args.PropertyName is nameof(MainWindowViewModel.MinimizeToTray)
@@ -370,7 +374,7 @@ public partial class MainWindow : System.Windows.Window, IDisposable
 
     private void PlayStatusDotPulse()
     {
-        if (MotionSettings.IsReducedMotion ||
+        if (!MotionSettings.IsWindowActive || MotionSettings.IsReducedMotion ||
             _viewModel.RoutingState is not (DualSync.Audio.AudioRoutingState.Running or DualSync.Audio.AudioRoutingState.Recovering))
         {
             StatusDot.BeginAnimation(OpacityProperty, null);

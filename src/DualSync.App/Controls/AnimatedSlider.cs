@@ -79,37 +79,36 @@ public sealed class AnimatedSlider : Slider
     public void SpringToValue(double targetValue)
     {
         var clamped = Math.Clamp(targetValue, Minimum, Maximum);
-        if (MotionSettings.IsReducedMotion || Math.Abs(clamped - Value) < 0.001)
-        {
-            BeginAnimation(ValueProperty, null);
-            Value = clamped;
-            return;
-        }
-
-        var anim = new DoubleAnimation(Value, clamped, TimeSpan.FromMilliseconds(320))
-        {
-            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.24 }
-        };
-        anim.Completed += (_, _) =>
-        {
-            BeginAnimation(ValueProperty, null);
-            SetCurrentValue(ValueProperty, clamped);
-        };
-        BeginAnimation(ValueProperty, anim, HandoffBehavior.SnapshotAndReplace);
+        // Commit the audio setting once. Only the thumb travels back to the new position.
+        var old = Value;
+        SetCurrentValue(ValueProperty, clamped);
+        if (_track?.Thumb is not { } thumb || Maximum <= Minimum || MotionSettings.IsReducedMotion) return;
+        var offset = DeviceAnimations.EnsureTranslateTransform(thumb);
+        var distance = Math.Max(0, _track.ActualWidth - thumb.ActualWidth);
+        var delta = distance * (old - Value) / (Maximum - Minimum) * (IsDirectionReversed ? -1 : 1);
+        offset.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(offset.X + delta, 0, TimeSpan.FromMilliseconds(280))
+            {
+                EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            });
     }
 
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
         _track = GetTemplateChild("PART_Track") as Track;
-        _thumbVisual = GetTemplateChild("PART_ThumbVisual") as Border;
+        // The thumb owns a separate template namescope.
+        var handle = _track?.Thumb;
+        handle?.ApplyTemplate();
+        _thumbVisual = handle?.Template?.FindName("PART_ThumbVisual", handle) as Border;
         _valueBubble = GetTemplateChild("PART_ValueBubble") as Border;
         _valueBubbleText = GetTemplateChild("PART_ValueBubbleText") as TextBlock;
 
         if (_thumbVisual is not null)
         {
             _thumbVisual.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
-            if (_thumbVisual.RenderTransform is not ScaleTransform)
+            if (_thumbVisual.RenderTransform is not ScaleTransform { IsFrozen: false })
             {
                 _thumbVisual.RenderTransform = new ScaleTransform(1.0, 1.0);
             }
@@ -119,6 +118,7 @@ public sealed class AnimatedSlider : Slider
         {
             thumb.DragStarted += (_, _) =>
             {
+                DeviceAnimations.EnsureTranslateTransform(thumb).BeginAnimation(TranslateTransform.XProperty, null);
                 _isDragging = true;
                 UpdateInteractionVisuals(hover: true);
             };

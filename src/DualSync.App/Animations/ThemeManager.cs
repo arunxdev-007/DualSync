@@ -182,8 +182,11 @@ public static class ThemeManager
             return;
         }
 
-        var anim = new ColorAnimation(target, duration)
+        var from = brush.Color;
+        brush.Color = target;
+        var anim = new ColorAnimation(from, target, duration)
         {
+            FillBehavior = FillBehavior.Stop,
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
         };
         brush.BeginAnimation(SolidColorBrush.ColorProperty, anim, HandoffBehavior.SnapshotAndReplace);
@@ -207,13 +210,17 @@ public static class ThemeManager
         }
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        var fromStart = brush.GradientStops[0].Color;
+        var fromEnd = brush.GradientStops[1].Color;
+        brush.GradientStops[0].Color = start;
+        brush.GradientStops[1].Color = end;
         brush.GradientStops[0].BeginAnimation(
             GradientStop.ColorProperty,
-            new ColorAnimation(start, duration) { EasingFunction = ease },
+            new ColorAnimation(fromStart, start, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop },
             HandoffBehavior.SnapshotAndReplace);
         brush.GradientStops[1].BeginAnimation(
             GradientStop.ColorProperty,
-            new ColorAnimation(end, duration) { EasingFunction = ease },
+            new ColorAnimation(fromEnd, end, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop },
             HandoffBehavior.SnapshotAndReplace);
         resources[key] = brush;
     }

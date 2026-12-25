@@ -19,12 +19,9 @@ public partial class DevicesView : System.Windows.Controls.UserControl
 
     public void TriggerDiscoveryPulse()
     {
+        if (MotionSettings.IsReducedMotion) return;
         DeviceAnimations.PlayDiscoveryRing(RadarRing1);
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(260);
-            _ = Dispatcher.BeginInvoke(() => DeviceAnimations.PlayDiscoveryRing(RadarRing2));
-        });
+        DeviceAnimations.PlayDiscoveryRing(RadarRing2, delayMs: 175);
     }
 
     private void OnScanClicked(object sender, RoutedEventArgs e) => TriggerDiscoveryPulse();

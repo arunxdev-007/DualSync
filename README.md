@@ -38,6 +38,8 @@ Background mode lasts for the current Windows session. **Start with Windows** la
 
 Choose an accent in **Settings → Appearance**. The selected color is saved locally. **Reduce motion** makes the change immediate.
 
+Each Windows section has its own entrance. Switch sections with the sidebar or Ctrl+1 through Ctrl+6. Rapid navigation interrupts the previous animation. Slider resets commit the target once while the thumb animates. Windows accessibility settings take precedence over the app's motion preference. For the Linux and macOS previews set `DUALSYNC_REDUCE_MOTION=1` before launch to disable custom feedback.
+
 ## Build on Windows
 
 Requirements: Windows x64, the .NET 10 SDK pinned in `global.json`, and NuGet access.
@@ -54,6 +56,8 @@ dotnet test DualSync.sln
 ```
 
 Run `dotnet run -c Release --project tools/DualSync.DisplayCheck` to render the six WPF pages with sample data in all four accents at 100%, 125%, 150%, 175% and 200%. The check verifies the live action color and horizontal button bounds. It leaves Windows scaling unchanged. A physical monitor transition and playback with the window hidden require separate live checks.
+
+Run `dotnet run -c Release --project tools/DualSync.DisplayCheck -- --motion` on Windows to exercise page transitions, rapid switching, theme changes, a button click, slider reset and reduced motion in an isolated WPF window. This checks final visual state and interaction logic. It does not measure frame rate.
 
 Current test execution and exact blockers are recorded in [verification notes](docs/verification.md). Compilation is never counted as test execution. Do not change or bypass Application Control.
 

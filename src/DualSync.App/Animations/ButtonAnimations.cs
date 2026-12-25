@@ -1,13 +1,14 @@
 using System.Windows;
 using System.Windows.Input;
+using ButtonBase = System.Windows.Controls.Primitives.ButtonBase;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
 namespace DualSync.App.Animations;
 
 /// <summary>
-/// Attached behaviors providing tactile 80 ms press compression and subtle spring release
-/// across buttons, toggles, and interactive cards.
+/// Pointer and keyboard feedback. Input is never delayed by the visual response.
 /// </summary>
 public static class ButtonAnimations
 {
@@ -60,98 +61,130 @@ public static class ButtonAnimations
         {
             element.PreviewMouseLeftButtonDown += OnPointerDown;
             element.PreviewMouseLeftButtonUp += OnPointerUp;
-            element.MouseLeave += OnPointerLeave;
-            element.LostMouseCapture += OnPointerLeave;
+            element.MouseEnter += OnHover;
+            element.MouseLeave += OnHover;
+            element.LostMouseCapture += OnRelease;
+            element.LostKeyboardFocus += OnRelease;
+            element.PreviewKeyDown += OnKeyDown;
+            element.PreviewKeyUp += OnKeyUp;
+            element.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnClick), true);
         }
         else
         {
             element.PreviewMouseLeftButtonDown -= OnPointerDown;
             element.PreviewMouseLeftButtonUp -= OnPointerUp;
-            element.MouseLeave -= OnPointerLeave;
-            element.LostMouseCapture -= OnPointerLeave;
+            element.MouseEnter -= OnHover;
+            element.MouseLeave -= OnHover;
+            element.LostMouseCapture -= OnRelease;
+            element.LostKeyboardFocus -= OnRelease;
+            element.PreviewKeyDown -= OnKeyDown;
+            element.PreviewKeyUp -= OnKeyUp;
+            element.RemoveHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnClick));
         }
     }
 
-    private static ScaleTransform EnsureScaleTransform(FrameworkElement element)
+    private static void AnimateScale(FrameworkElement element, double target, double ms, IEasingFunction ease)
     {
         element.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
-        if (element.RenderTransform is ScaleTransform existing)
+        var scale = DeviceAnimations.EnsureScaleTransform(element);
+        var current = scale.ScaleX;
+        scale.ScaleX = scale.ScaleY = MotionSettings.IsReducedMotion ? 1 : target;
+        var motion = MotionSettings.IsReducedMotion ? null : new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(ms))
         {
-            return existing;
-        }
-
-        if (element.RenderTransform is TransformGroup group)
-        {
-            foreach (var child in group.Children)
-            {
-                if (child is ScaleTransform groupedScale)
-                {
-                    return groupedScale;
-                }
-            }
-
-            var added = new ScaleTransform(1.0, 1.0);
-            group.Children.Insert(0, added);
-            return added;
-        }
-
-        var transform = new ScaleTransform(1.0, 1.0);
-        if (element.RenderTransform is null || element.RenderTransform == Transform.Identity)
-        {
-            element.RenderTransform = transform;
-        }
-        else
-        {
-            var newGroup = new TransformGroup();
-            newGroup.Children.Add(transform);
-            newGroup.Children.Add(element.RenderTransform);
-            element.RenderTransform = newGroup;
-        }
-
-        return transform;
+            EasingFunction = ease, FillBehavior = FillBehavior.Stop
+        };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, motion);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, motion);
     }
 
-    private static void AnimateScale(FrameworkElement element, double target, double ms, IEasingFunction easing)
+    private static void Press(FrameworkElement item)
     {
-        var scale = EnsureScaleTransform(element);
+        if (item.IsEnabled)
+            AnimateScale(item, GetPressScale(item), 82, new CubicEase { EasingMode = EasingMode.EaseOut });
+    }
+
+    private static void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (!e.IsRepeat && e.Key is Key.Space or Key.Enter) Press((FrameworkElement)sender);
+    }
+
+    private static void OnKeyUp(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key is Key.Space or Key.Enter) OnRelease(sender, e);
+    }
+
+    private static void OnPointerDown(object sender, MouseButtonEventArgs e) => Press((FrameworkElement)sender);
+
+    private static void OnPointerUp(object sender, MouseButtonEventArgs e) => OnRelease(sender, e);
+
+    private static void OnRelease(object sender, EventArgs e)
+    {
+        AnimateScale((FrameworkElement)sender, 1, 255,
+            new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.32 });
+    }
+
+    private static void OnHover(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        var item = (FrameworkElement)sender;
+        if (!item.IsMouseOver) OnRelease(sender, e);
+        var translate = DeviceAnimations.EnsureTranslateTransform(item);
         if (MotionSettings.IsReducedMotion)
         {
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            scale.ScaleX = target;
-            scale.ScaleY = target;
+            translate.BeginAnimation(TranslateTransform.YProperty, null);
+            translate.Y = 0;
             return;
         }
+        var from = translate.Y;
+        translate.Y = item.IsMouseOver ? -1 : 0;
+        translate.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(from, translate.Y, TimeSpan.FromMilliseconds(155))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            });
+    }
 
-        var animation = new DoubleAnimation(target, TimeSpan.FromMilliseconds(ms))
+    private static void OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement item || MotionSettings.IsReducedMotion || !item.IsVisible) return;
+        var layer = AdornerLayer.GetAdornerLayer(item);
+        if (layer is null) return;
+        var origin = item.IsMouseOver ? Mouse.GetPosition(item) :
+            new System.Windows.Point(item.ActualWidth / 2, item.ActualHeight / 2);
+        var light = new ClickLight(item, origin);
+        layer.Add(light);
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(360))
         {
-            EasingFunction = easing
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
         };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation, HandoffBehavior.SnapshotAndReplace);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation, HandoffBehavior.SnapshotAndReplace);
+        fade.Completed += (_, _) => layer.Remove(light);
+        light.BeginAnimation(UIElement.OpacityProperty, fade);
     }
 
-    private static void OnPointerDown(object sender, MouseButtonEventArgs e)
+    // A brief highlight radiates from the point of contact. It never intercepts input.
+    private sealed class ClickLight : Adorner
     {
-        if (sender is FrameworkElement element && element.IsEnabled)
-        {
-            AnimateScale(element, GetPressScale(element), 80, new QuadraticEase { EasingMode = EasingMode.EaseOut });
-        }
-    }
+        private readonly RadialGradientBrush _brush;
 
-    private static void OnPointerUp(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is FrameworkElement element)
+        public ClickLight(FrameworkElement target, System.Windows.Point origin) : base(target)
         {
-            AnimateScale(element, 1.0, 220, new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 });
+            IsHitTestVisible = false;
+            var color = target is System.Windows.Controls.Button { Background: SolidColorBrush fill } &&
+                fill.Color == ThemeManager.CurrentPalette.PrimaryLight ? Colors.White : ThemeManager.CurrentPalette.PrimaryLight;
+            _brush = new RadialGradientBrush(System.Windows.Media.Color.FromArgb(84, color.R, color.G, color.B),
+                System.Windows.Media.Color.FromArgb(0, color.R, color.G, color.B))
+            {
+                MappingMode = BrushMappingMode.Absolute, Center = origin, GradientOrigin = origin
+            };
+            var spread = new DoubleAnimation(5, Math.Max(68, target.ActualWidth * 0.88), TimeSpan.FromMilliseconds(335))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            _brush.BeginAnimation(RadialGradientBrush.RadiusXProperty, spread);
+            _brush.BeginAnimation(RadialGradientBrush.RadiusYProperty, spread);
         }
-    }
 
-    private static void OnPointerLeave(object sender, EventArgs e)
-    {
-        if (sender is FrameworkElement element)
-        {
-            AnimateScale(element, 1.0, 160, new CubicEase { EasingMode = EasingMode.EaseOut });
-        }
+        protected override void OnRender(DrawingContext drawingContext) =>
+            drawingContext.DrawRoundedRectangle(_brush, null, new Rect(AdornedElement.RenderSize), 7, 7);
     }
 }

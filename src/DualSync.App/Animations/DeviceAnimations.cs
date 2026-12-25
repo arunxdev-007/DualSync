@@ -110,16 +110,24 @@ public static class DeviceAnimations
             return;
         }
 
-        var clampedIndex = Math.Clamp(index, 0, 8);
-        var delay = TimeSpan.FromMilliseconds(baseDelayMs + clampedIndex * 48);
+        var clampedIndex = Math.Clamp(index, 0, 5);
+        var delay = TimeSpan.FromMilliseconds(baseDelayMs + clampedIndex * 28);
         var duration = TimeSpan.FromMilliseconds(300);
         var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
 
-        element.Opacity = 0.0;
-        translate.Y = 14.0;
-
-        var fade = new DoubleAnimation(0.0, 1.0, duration) { BeginTime = delay, EasingFunction = ease };
-        var slide = new DoubleAnimation(14.0, 0.0, duration) { BeginTime = delay, EasingFunction = ease };
+        // Keep the resting values correct if navigation replaces a running entrance.
+        element.Opacity = 1.0;
+        translate.Y = 0.0;
+        DoubleAnimationUsingKeyFrames Entrance(double from, double to)
+        {
+            var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, TimeSpan.Zero));
+            animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, delay));
+            animation.KeyFrames.Add(new EasingDoubleKeyFrame(to, delay + duration, ease));
+            return animation;
+        }
+        var fade = Entrance(0, 1);
+        var slide = Entrance(12, 0);
 
         element.BeginAnimation(UIElement.OpacityProperty, fade, HandoffBehavior.SnapshotAndReplace);
         translate.BeginAnimation(TranslateTransform.YProperty, slide, HandoffBehavior.SnapshotAndReplace);
@@ -187,7 +195,7 @@ public static class DeviceAnimations
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse, HandoffBehavior.SnapshotAndReplace);
     }
 
-    public static void PlayDiscoveryRing(FrameworkElement ringElement)
+    public static void PlayDiscoveryRing(FrameworkElement ringElement, int delayMs = 0)
     {
         ArgumentNullException.ThrowIfNull(ringElement);
         if (MotionSettings.IsReducedMotion)
@@ -199,14 +207,16 @@ public static class DeviceAnimations
         ringElement.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
         var scale = EnsureScaleTransform(ringElement);
 
-        var expand = new DoubleAnimation(0.7, 2.3, TimeSpan.FromMilliseconds(1100))
+        var expand = new DoubleAnimation(0.75, 2.05, TimeSpan.FromMilliseconds(790))
         {
+            BeginTime = TimeSpan.FromMilliseconds(delayMs),
             EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
         };
         var fade = new DoubleAnimationUsingKeyFrames();
+        fade.BeginTime = TimeSpan.FromMilliseconds(delayMs);
         fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.7, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(160))));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(1100))));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(790))));
 
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, expand, HandoffBehavior.SnapshotAndReplace);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, expand, HandoffBehavior.SnapshotAndReplace);
@@ -235,6 +245,12 @@ public static class DeviceAnimations
         if (sender is FrameworkElement element)
         {
             var index = GetStaggerIndex(element);
+            if (index < 0 && System.Windows.Controls.ItemsControl.ContainerFromElement(null, element)
+                is FrameworkElement container &&
+                System.Windows.Controls.ItemsControl.ItemsControlFromItemContainer(container) is { } items)
+            {
+                index = items.ItemContainerGenerator.IndexFromContainer(container);
+            }
             AnimateCardEntrance(element, Math.Max(0, index));
         }
     }

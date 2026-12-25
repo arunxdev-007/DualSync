@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -72,6 +74,9 @@ internal sealed class RoutingWindow : Window
         Grid.SetRow(footer, 3);
         columns.Children.Add(footer);
         Content = columns;
+        AddFeedback(_toggle);
+        AddFeedback(_refresh);
+        Opened += (_, _) => Reveal(content, 14);
 
         Opened += async (_, _) => await RunAsync(RefreshAsync);
         _refresh.Click += async (_, _) => await RunAsync(RefreshAsync);
@@ -95,6 +100,43 @@ internal sealed class RoutingWindow : Window
             if (!_busy) Dispatcher.UIThread.Post(async () => await RunAsync(StopAsync));
         };
         Closed += (_, _) => lifetime.Dispose();
+    }
+
+    private static bool MotionEnabled =>
+        Environment.GetEnvironmentVariable("DUALSYNC_REDUCE_MOTION") != "1";
+
+    private static DoubleTransition Ease(AvaloniaProperty property, int milliseconds) =>
+        new() { Property = property, Duration = TimeSpan.FromMilliseconds(milliseconds), Easing = new CubicEaseOut() };
+
+    private static void Reveal(Control item, double distance)
+    {
+        if (!MotionEnabled) return;
+        var shift = new TranslateTransform(0, distance);
+        item.RenderTransform = shift;
+        item.Opacity = 0;
+        item.Transitions = [Ease(OpacityProperty, 210)];
+        shift.Transitions = [Ease(TranslateTransform.YProperty, 290)];
+        Dispatcher.UIThread.Post(() =>
+        {
+            item.Opacity = 1;
+            shift.Y = 0;
+        }, DispatcherPriority.Background);
+    }
+
+    private static void AddFeedback(Button item)
+    {
+        if (!MotionEnabled) return;
+        var scale = new ScaleTransform(1, 1)
+        {
+            Transitions = [Ease(ScaleTransform.ScaleXProperty, 135), Ease(ScaleTransform.ScaleYProperty, 135)]
+        };
+        item.RenderTransform = scale;
+        item.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == Button.IsPressedProperty || change.Property == IsPointerOverProperty ||
+                change.Property == IsEnabledProperty)
+                scale.ScaleX = scale.ScaleY = !item.IsEnabled ? 1 : item.IsPressed ? 0.965 : item.IsPointerOver ? 1.015 : 1;
+        };
     }
 
     private static Grid Row(Control left, Control right)
@@ -154,12 +196,23 @@ internal sealed class RoutingWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 Padding = new Thickness(12), IsChecked = previous.Contains(device.Id, StringComparer.Ordinal)
             };
-            item.IsCheckedChanged += (_, _) => { UpdateButtons(); UpdateCount(); };
+            AddFeedback(item);
+            item.IsCheckedChanged += (_, _) =>
+            {
+                if (item.Content is TextBlock label)
+                {
+                    label.Foreground = item.IsChecked == true ? Accent : Brushes.White;
+                    Reveal(label, 4);
+                }
+                UpdateButtons();
+                UpdateCount();
+            };
             _outputs.Children.Add(item);
         }
         if (_outputs.Children.Count == 0)
             _outputs.Children.Add(Label("Connect another output and click Refresh.", 15, Muted));
         UpdateCount();
+        Reveal(_outputs, 9);
     }
 
     private string[] Selected() => _outputs.Children.OfType<CheckBox>()

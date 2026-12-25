@@ -30,10 +30,25 @@ public sealed class ToggleSwitch : ToggleButton
     {
         Cursor = System.Windows.Input.Cursors.Hand;
         Focusable = true;
+        ButtonAnimations.SetEnableTactilePress(this, true);
         Loaded += (_, _) => ApplyVisualState(animate: false);
         Checked += (_, _) => ApplyVisualState(animate: true);
         Unchecked += (_, _) => ApplyVisualState(animate: true);
-        ThemeManager.ThemeChanged += (_, _) => ApplyVisualState(animate: false);
+
+    }
+
+    protected override void OnClick()
+    {
+        base.OnClick();
+        if (MotionSettings.IsReducedMotion || Parent is not DockPanel row) return;
+        if (row.Children.OfType<StackPanel>().FirstOrDefault() is not { } label) return;
+        var slide = DeviceAnimations.EnsureTranslateTransform(label);
+        slide.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(IsChecked == true ? -3 : 3, 0, TimeSpan.FromMilliseconds(245))
+            {
+                EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            });
     }
 
     public override void OnApplyTemplate()

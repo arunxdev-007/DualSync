@@ -9,8 +9,21 @@ internal static class Program
 {
     // Detached WPF roots let us exercise scale factors without changing the user's display.
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.Contains("--motion", StringComparer.Ordinal))
+        {
+            var testApp = new Application();
+            foreach (var resource in new[] { "Colors", "Typography", "Motion", "Controls" })
+            {
+                testApp.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri($"pack://application:,,,/DualSync.App;component/Themes/{resource}.xaml")
+                });
+            }
+            MotionCheck.Run(testApp);
+            return;
+        }
         var app = new DualSync.App.App();
         app.InitializeComponent();
         // WPF sends Application resource invalidations only to registered windows.
