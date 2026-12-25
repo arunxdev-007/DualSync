@@ -1,0 +1,99 @@
+<UserControl x:Class="DualSync.App.Controls.LaunchOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False"
+             ClipToBounds="True">
+    <Grid x:Name="RootGrid" Background="#0D0F16">
+        <!-- Ambient Radial Illumination -->
+        <Ellipse x:Name="GlowEllipse"
+                 Width="540"
+                 Height="540"
+                 Opacity="0"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center">
+            <Ellipse.Fill>
+                <RadialGradientBrush>
+                    <GradientStop Color="#448B5CF6" Offset="0.0" />
+                    <GradientStop Color="#203B82F6" Offset="0.45" />
+                    <GradientStop Color="#000D0F16" Offset="1.0" />
+                </RadialGradientBrush>
+            </Ellipse.Fill>
+        </Ellipse>
+
+        <!-- Converging Wave Lines -->
+        <Canvas Width="420" Height="160" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Path x:Name="LeftWave"
+                  Data="M 0,80 C 35,42 75,118 115,80 C 145,52 175,98 205,80"
+                  Stroke="{DynamicResource AccentPrimaryLightBrush}"
+                  StrokeThickness="2.4"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  Opacity="0">
+                <Path.RenderTransform>
+                    <TranslateTransform x:Name="LeftWaveShift" X="-65" />
+                </Path.RenderTransform>
+            </Path>
+            <Path x:Name="RightWave"
+                  Data="M 215,80 C 245,62 275,108 305,80 C 345,42 385,118 420,80"
+                  Stroke="{DynamicResource AccentSecondaryLightBrush}"
+                  StrokeThickness="2.4"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  Opacity="0">
+                <Path.RenderTransform>
+                    <TranslateTransform x:Name="RightWaveShift" X="65" />
+                </Path.RenderTransform>
+            </Path>
+        </Canvas>
+
+        <!-- Burst Ring -->
+        <Ellipse x:Name="ConvergeRing"
+                 Width="80"
+                 Height="80"
+                 Stroke="{DynamicResource AccentGradientHorizontalBrush}"
+                 StrokeThickness="1.8"
+                 Opacity="0"
+                 RenderTransformOrigin="0.5,0.5">
+            <Ellipse.RenderTransform>
+                <ScaleTransform x:Name="ConvergeRingScale" ScaleX="0.6" ScaleY="0.6" />
+            </Ellipse.RenderTransform>
+        </Ellipse>
+
+        <!-- DualSync Emblem -->
+        <StackPanel x:Name="LogoLockup"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Opacity="0"
+                    RenderTransformOrigin="0.5,0.5">
+            <StackPanel.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="LogoScale" ScaleX="0.88" ScaleY="0.88" />
+                    <TranslateTransform x:Name="LogoShift" X="0" Y="8" />
+                </TransformGroup>
+            </StackPanel.RenderTransform>
+            <Border Width="60"
+                    Height="60"
+                    CornerRadius="18"
+                    HorizontalAlignment="Center"
+                    Background="{DynamicResource AccentGradientBrush}">
+                <Border.Effect>
+                    <DropShadowEffect Color="#8B5CF6" BlurRadius="26" ShadowDepth="0" Opacity="0.45" />
+                </Border.Effect>
+                <Path Data="M 4,12 C 7,5 10,19 13,12 C 16,5 19,17 21,12"
+                      Stroke="White"
+                      StrokeThickness="2.2"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      Stretch="Uniform"
+                      Margin="13" />
+            </Border>
+            <TextBlock Text="DualSync"
+                       FontFamily="{StaticResource DisplayFont}"
+                       FontSize="24"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center"
+                       Margin="0,14,0,0"
+                       Foreground="{StaticResource TextBrush}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

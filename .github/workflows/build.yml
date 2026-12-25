@@ -1,0 +1,86 @@
+name: Desktop checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            solution: DualSync.sln
+            project: DualSync.App
+            rid: win-x64
+          - os: ubuntu-24.04
+            solution: DualSync.Unix.sln
+            project: DualSync.Desktop
+            rid: linux-x64
+          - os: macos-15
+            solution: DualSync.Unix.sln
+            project: DualSync.Desktop
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install Linux audio development tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpulse-dev libjson-c-dev pkg-config pulseaudio pulseaudio-utils
+      - run: dotnet build ${{ matrix.solution }} -c Release
+      - name: Shared tests
+        shell: bash
+        run: |
+          for suite in Audio Core Devices Infrastructure; do
+            dotnet test "tests/DualSync.$suite.Tests" -c Release --no-build
+          done
+      - name: Windows audio format tests without hardware
+        if: runner.os == 'Windows'
+        run: dotnet test tests/DualSync.Platform.Windows.Tests -c Release --no-build --filter 'FullyQualifiedName~RequestsNormalizedStereoFloatOutputFromWasapi|FullyQualifiedName~OutputWaveProviderReturnsFloatSamplesAndRejectsIncompleteFrames'
+      - name: Desktop selection tests
+        if: runner.os != 'Windows'
+        run: dotnet test tests/DualSync.Desktop.Tests -c Release --no-build
+      - name: Build self-contained preview
+        run: dotnet publish src/${{ matrix.project }} -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/app
+      - name: Exercise two virtual outputs
+        if: runner.os == 'Linux'
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          python3 tools/test-linux-audio.py artifacts/app/dualsync-audio
+      - name: Package Unix app
+        if: runner.os != 'Windows'
+        run: |
+          chmod +x artifacts/app/dualsync-audio artifacts/app/DualSync.Desktop
+          if [ "${{ runner.os }}" = macOS ]; then
+            test "$(uname -m)" = arm64
+            artifacts/app/dualsync-audio list | python3 -m json.tool
+          fi
+          tar -C artifacts/app -czf artifacts/DualSync-${{ matrix.rid }}.tar.gz .
+      - name: Package Windows app
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path artifacts/app/* -DestinationPath artifacts/DualSync-win-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DualSync-${{ matrix.rid }}
+          path: |
+            artifacts/*.tar.gz
+            artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 7

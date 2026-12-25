@@ -1,0 +1,10 @@
+<UserControl x:Class="DualSync.App.Controls.NotificationHost"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="True"
+             HorizontalAlignment="Right"
+             VerticalAlignment="Bottom"
+             Margin="0,0,26,24"
+             MaxWidth="380">
+    <StackPanel x:Name="ToastStack" VerticalAlignment="Bottom" />
+</UserControl>

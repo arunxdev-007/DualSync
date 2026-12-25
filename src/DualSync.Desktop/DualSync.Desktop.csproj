@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <ProjectReference Include="../DualSync.Core/DualSync.Core.csproj" />
+    <ProjectReference Include="../DualSync.Devices/DualSync.Devices.csproj" />
+  </ItemGroup>
+  <Target Name="CompileHelper" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('Linux')) Or $([MSBuild]::IsOSPlatform('OSX'))">
+    <Exec Command="sh native/build.sh &quot;$(TargetDir)dualsync-audio&quot;" />
+  </Target>
+  <Target Name="PublishHelper" AfterTargets="Publish" DependsOnTargets="CompileHelper" Condition="Exists('$(TargetDir)dualsync-audio')">
+    <Copy SourceFiles="$(TargetDir)dualsync-audio" DestinationFolder="$(PublishDir)" />
+  </Target>
+</Project>
