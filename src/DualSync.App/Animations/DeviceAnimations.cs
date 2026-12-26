@@ -101,7 +101,7 @@ public static class DeviceAnimations
         ArgumentNullException.ThrowIfNull(element);
         var translate = EnsureTranslateTransform(element);
 
-        if (MotionSettings.IsReducedMotion)
+        if (!MotionSettings.CanAnimate)
         {
             element.BeginAnimation(UIElement.OpacityProperty, null);
             translate.BeginAnimation(TranslateTransform.YProperty, null);
@@ -111,8 +111,8 @@ public static class DeviceAnimations
         }
 
         var clampedIndex = Math.Clamp(index, 0, 5);
-        var delay = TimeSpan.FromMilliseconds(baseDelayMs + clampedIndex * 28);
-        var duration = TimeSpan.FromMilliseconds(300);
+        var delay = TimeSpan.FromMilliseconds(baseDelayMs + clampedIndex * 12);
+        var duration = TimeSpan.FromMilliseconds(MotionSettings.Navigate);
         var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
 
         // Keep the resting values correct if navigation replaces a running entrance.
@@ -127,7 +127,7 @@ public static class DeviceAnimations
             return animation;
         }
         var fade = Entrance(0, 1);
-        var slide = Entrance(12, 0);
+        var slide = Entrance(6, 0);
 
         element.BeginAnimation(UIElement.OpacityProperty, fade, HandoffBehavior.SnapshotAndReplace);
         translate.BeginAnimation(TranslateTransform.YProperty, slide, HandoffBehavior.SnapshotAndReplace);
@@ -156,7 +156,7 @@ public static class DeviceAnimations
             path.StrokeDashArray = [pathLength, pathLength];
         }
 
-        if (MotionSettings.IsReducedMotion)
+        if (!MotionSettings.CanAnimate)
         {
             path.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
             path.StrokeDashOffset = isChecked ? 0.0 : pathLength;
@@ -164,7 +164,7 @@ public static class DeviceAnimations
             return;
         }
 
-        var duration = TimeSpan.FromMilliseconds(isChecked ? 190 : 120);
+        var duration = TimeSpan.FromMilliseconds(isChecked ? MotionSettings.Switch : MotionSettings.Hover);
         var dashAnim = new DoubleAnimation(isChecked ? 0.0 : pathLength, duration)
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
@@ -177,7 +177,7 @@ public static class DeviceAnimations
     public static void PlayConfirmationPulse(FrameworkElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        if (MotionSettings.IsReducedMotion)
+        if (!MotionSettings.CanAnimate)
         {
             return;
         }
@@ -198,7 +198,7 @@ public static class DeviceAnimations
     public static void PlayDiscoveryRing(FrameworkElement ringElement, int delayMs = 0)
     {
         ArgumentNullException.ThrowIfNull(ringElement);
-        if (MotionSettings.IsReducedMotion)
+        if (!MotionSettings.CanAnimate)
         {
             ringElement.Opacity = 0.0;
             return;
@@ -207,7 +207,7 @@ public static class DeviceAnimations
         ringElement.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
         var scale = EnsureScaleTransform(ringElement);
 
-        var expand = new DoubleAnimation(0.75, 2.05, TimeSpan.FromMilliseconds(790))
+        var expand = new DoubleAnimation(0.9, 1.6, TimeSpan.FromMilliseconds(460))
         {
             BeginTime = TimeSpan.FromMilliseconds(delayMs),
             EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
@@ -216,7 +216,7 @@ public static class DeviceAnimations
         fade.BeginTime = TimeSpan.FromMilliseconds(delayMs);
         fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.7, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(160))));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(790))));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(460))));
 
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, expand, HandoffBehavior.SnapshotAndReplace);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, expand, HandoffBehavior.SnapshotAndReplace);
@@ -263,7 +263,7 @@ public static class DeviceAnimations
         }
 
         var oldValue = (double)textBlock.GetValue(DisplayedNumberProperty);
-        if (MotionSettings.IsReducedMotion || Math.Abs(newValue - oldValue) < 0.01)
+        if (!MotionSettings.CanAnimate || Math.Abs(newValue - oldValue) < 0.01)
         {
             textBlock.BeginAnimation(DisplayedNumberProperty, null);
             textBlock.SetValue(DisplayedNumberProperty, newValue);

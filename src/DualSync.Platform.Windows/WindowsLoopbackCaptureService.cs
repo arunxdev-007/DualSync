@@ -9,27 +9,33 @@ namespace DualSync.Platform.Windows;
 [SupportedOSPlatform("windows")]
 public sealed class WindowsLoopbackCaptureService : IAudioLoopbackCaptureService
 {
-    private const int CaptureBufferMilliseconds = 80;
+    private const int CaptureBufferMilliseconds = 30;
     private const int ManagedBufferMilliseconds = 500;
 
     public async Task<IAudioLoopbackCaptureSession> StartDefaultEndpointAsync(
         CancellationToken cancellationToken = default)
     {
-        return await Task.Run(() => StartOnWorkerThread(cancellationToken), cancellationToken)
+        return await Task.Run(() => StartOnWorkerThread(null, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
     }
 
-    private static WindowsLoopbackCaptureSession StartOnWorkerThread(CancellationToken cancellationToken)
+    public Task<IAudioLoopbackCaptureSession> StartEndpointAsync(string endpointId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
+        return Task.Run<IAudioLoopbackCaptureSession>(() => StartOnWorkerThread(endpointId, cancellationToken), cancellationToken);
+    }
+
+    private static WindowsLoopbackCaptureSession StartOnWorkerThread(string? id, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         using var enumerator = new MMDeviceEnumerator();
-        if (!enumerator.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
+        if (id == null && !enumerator.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
         {
             throw new InvalidOperationException("Windows has no default render endpoint for multimedia audio.");
         }
 
-        var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        var endpoint = id == null ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : enumerator.GetDevice(id);
         WasapiRecorder? recorder = null;
         WindowsLoopbackCaptureSession? session = null;
         try
@@ -38,11 +44,21 @@ public sealed class WindowsLoopbackCaptureService : IAudioLoopbackCaptureService
             if (endpoint.State != DeviceState.Active)
             {
                 throw new InvalidOperationException(
-                    $"The default render endpoint '{endpoint.FriendlyName}' is not active.");
+                    $"The render endpoint '{endpoint.FriendlyName}' is not active.");
             }
 
             var targetFormat = AudioFormat.NormalizedLoopback;
             var waveFormat = WindowsLoopbackCaptureFormats.CreateNormalizedWaveFormat();
+
+            if (id != null)
+            {
+                using var client = endpoint.CreateAudioClient();
+                var mix = client.MixFormat;
+                if (WindowsLoopbackCaptureFormats.UseNativeSurround(mix))
+                {
+                    waveFormat = mix;
+                }
+            }
 
             recorder = new WasapiRecorderBuilder()
                 .WithDevice(endpoint)
@@ -59,12 +75,13 @@ public sealed class WindowsLoopbackCaptureService : IAudioLoopbackCaptureService
                 endpoint,
                 recorder,
                 targetFormat,
+                waveFormat.Channels,
                 capacityBytes: checked(targetFormat.BytesPerSecond * ManagedBufferMilliseconds / 1_000));
             endpoint = null!;
             recorder = null;
 
             cancellationToken.ThrowIfCancellationRequested();
-            session.Start();
+            session.Start(keepClockRunning: id != null);
             return session;
         }
         catch
@@ -86,6 +103,36 @@ public sealed class WindowsLoopbackCaptureService : IAudioLoopbackCaptureService
 
 internal static class WindowsLoopbackCaptureFormats
 {
+    // Only use known FL/FR/FC/LFE/(back or side) channel orders. Retain
+    // Windows conversion for other sample rates, masks and encodings.
+    internal static bool UseNativeSurround(WaveFormat format) =>
+        format is WaveFormatExtensible ext && ext.SampleRate == 48000 &&
+        ext.BitsPerSample == 32 && ext.ValidBitsPerSample == 32 &&
+        ext.SubFormat == new Guid("00000003-0000-0010-8000-00aa00389b71") &&
+        (ext.Channels, ext.ChannelMask) is (8, 0x63F) or (6, 0x3F or 0x60F);
+
+    internal static int Downmix(ReadOnlySpan<float> input, Span<float> stereo, int channels)
+    {
+        if (channels is not (6 or 8) || input.Length % channels != 0 ||
+            stereo.Length / 2 < input.Length / channels)
+        {
+            throw new ArgumentException("Expected complete surround frames and a stereo destination.", nameof(input));
+        }
+        var written = 0;
+        const float surround = 0.70710678f;
+        for (var i = 0; i < input.Length; i += channels)
+        {
+            // Keep front-only stereo at unity. LFE is deliberately excluded.
+            var center = input[i + 2];
+            var left = input[i] + surround * (center + input[i + 4] + (channels == 8 ? input[i + 6] : 0));
+            var right = input[i + 1] + surround * (center + input[i + 5] + (channels == 8 ? input[i + 7] : 0));
+            var peak = Math.Max(1f, Math.Max(Math.Abs(left), Math.Abs(right)));
+            stereo[written++] = left / peak;
+            stereo[written++] = right / peak;
+        }
+        return written;
+    }
+
     internal static WaveFormat CreateNormalizedWaveFormat()
     {
         var format = AudioFormat.NormalizedLoopback;
@@ -99,6 +146,8 @@ internal sealed class WindowsLoopbackCaptureSession : IAudioLoopbackCaptureSessi
     private readonly MMDevice _endpoint;
     private readonly WasapiRecorder _recorder;
     private readonly BoundedAudioBuffer _buffer;
+    private readonly int _captureChannels;
+    private readonly float[]? _surround;
     private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Exception? _completionError;
     private int _state = (int)AudioCaptureState.Starting;
@@ -110,6 +159,7 @@ internal sealed class WindowsLoopbackCaptureSession : IAudioLoopbackCaptureSessi
         MMDevice endpoint,
         WasapiRecorder recorder,
         AudioFormat format,
+        int captureChannels,
         int capacityBytes)
     {
         _endpoint = endpoint;
@@ -117,7 +167,13 @@ internal sealed class WindowsLoopbackCaptureSession : IAudioLoopbackCaptureSessi
         EndpointName = endpoint.FriendlyName;
         _recorder = recorder;
         Format = format;
-        _buffer = new BoundedAudioBuffer(capacityBytes, format.BytesPerFrame);
+        _captureChannels = captureChannels;
+        var inputFrameBytes = sizeof(float) * captureChannels;
+        _buffer = new BoundedAudioBuffer(capacityBytes / format.BytesPerFrame * inputFrameBytes, inputFrameBytes);
+        if (captureChannels != format.ChannelCount)
+        {
+            _surround = new float[format.SampleRate / 100 * captureChannels];
+        }
         _recorder.DataAvailable += OnDataAvailable;
         _recorder.RecordingStopped += OnRecordingStopped;
     }
@@ -136,12 +192,32 @@ internal sealed class WindowsLoopbackCaptureSession : IAudioLoopbackCaptureSessi
 
     public Task Completion => _completion.Task;
 
-    public void Start()
+    private WasapiPlayer? _clock;
+
+    private sealed class SilentClock : IWaveProvider
+    {
+        public WaveFormat WaveFormat { get; } = WindowsLoopbackCaptureFormats.CreateNormalizedWaveFormat();
+        public int Read(Span<byte> destination)
+        {
+            destination.Clear();
+            return destination.Length;
+        }
+    }
+
+    public void Start(bool keepClockRunning = false)
     {
         Volatile.Write(ref _state, (int)AudioCaptureState.Capturing);
         try
         {
             _recorder.StartRecording();
+            // Windows can suspend loopback packets when the last source pauses. Keep
+            // the virtual mix ticking so delayed tails drain and both queues stay warm.
+            if (keepClockRunning)
+            {
+                _clock = new WasapiPlayerBuilder().WithDevice(_endpoint).WithSharedMode().WithLatency(60).Build();
+                _clock.Init(new SilentClock());
+                _clock.Play();
+            }
         }
         catch (Exception exception)
         {
@@ -168,6 +244,16 @@ internal sealed class WindowsLoopbackCaptureSession : IAudioLoopbackCaptureSessi
 
         while (await _buffer.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
         {
+            // Downmix on the pump, never on the WASAPI capture thread.
+            if (_surround != null)
+            {
+                var frames = Math.Min(destination.Length / Format.ChannelCount, _surround.Length / _captureChannels);
+                var source = _surround.AsSpan(0, frames * _captureChannels);
+                var count = _buffer.TryRead(MemoryMarshal.AsBytes(source)) / sizeof(float);
+                if (count == 0) continue;
+                return WindowsLoopbackCaptureFormats.Downmix(source[..count], destination.Span, _captureChannels);
+            }
+
             var bytesRead = _buffer.TryRead(MemoryMarshal.AsBytes(destination.Span));
             if (bytesRead > 0)
             {
@@ -190,6 +276,11 @@ internal sealed class WindowsLoopbackCaptureSession : IAudioLoopbackCaptureSessi
     private async Task DisposeCoreAsync()
     {
         List<Exception> errors = [];
+        if (_clock != null)
+        {
+            try { await _clock.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception error) { errors.Add(error); }
+        }
         _recorder.DataAvailable -= OnDataAvailable;
         _recorder.RecordingStopped -= OnRecordingStopped;
         try
@@ -248,7 +339,7 @@ internal sealed class WindowsLoopbackCaptureSession : IAudioLoopbackCaptureSessi
 
         try
         {
-            var bytesPerFrame = Format.BytesPerFrame;
+            var bytesPerFrame = _buffer.BytesPerFrame;
             if (data.Length % bytesPerFrame != 0)
             {
                 throw new InvalidDataException(

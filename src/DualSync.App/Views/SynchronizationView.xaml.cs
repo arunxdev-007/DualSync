@@ -20,6 +20,47 @@ public partial class SynchronizationView : System.Windows.Controls.UserControl
 
     public FrameworkElement Header => HeaderBlock;
 
+    private async void OnStartVirtual(object sender, RoutedEventArgs args)
+    {
+        if (_viewModel != null) await _viewModel.StartVirtualAsync();
+    }
+
+    private void OnMixer(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:apps-volume")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            System.Windows.MessageBox.Show("Open Settings → System → Sound → Volume mixer.", "DualSync");
+        }
+    }
+
+    private async void OnTestPlay(object sender, RoutedEventArgs args)
+    {
+        if (_viewModel != null) await _viewModel.PlayPairAsync(null);
+    }
+
+    private async void OnPlayFile(object sender, RoutedEventArgs args)
+    {
+        if (_viewModel is not { IsStopped: true } model) return;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Play local audio on both outputs",
+            Filter = "Audio files|*.wav;*.mp3;*.flac;*.m4a;*.aac;*.wma"
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            await model.PlayPairAsync(dialog.FileName);
+        }
+    }
+
+    private void OnStopPair(object sender, RoutedEventArgs args) => _viewModel?.StopPair();
+
     private void OnOutputMeterLoaded(object sender, RoutedEventArgs e)
     {
         if (sender is LevelMeter meter && meter.Tag is OutputRouteViewModel output)
@@ -34,43 +75,5 @@ public partial class SynchronizationView : System.Windows.Controls.UserControl
                 return _viewModel.CurrentInputPeak * output.EffectiveGain;
             });
         }
-    }
-
-    private void OnResetVolumeClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement element && FindSiblingSlider(element, "VolumeSlider") is { } slider)
-        {
-            slider.SpringToValue(100);
-        }
-    }
-
-    private void OnResetDelayClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement element && FindSiblingSlider(element, "DelaySlider") is { } slider)
-        {
-            slider.SpringToValue(0);
-        }
-    }
-
-    private static AnimatedSlider? FindSiblingSlider(DependencyObject start, string targetName)
-    {
-        DependencyObject? current = start;
-        while (current is not null)
-        {
-            if (current is StackPanel stack)
-            {
-                foreach (var child in stack.Children)
-                {
-                    if (child is AnimatedSlider slider && slider.Name == targetName)
-                    {
-                        return slider;
-                    }
-                }
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return null;
     }
 }

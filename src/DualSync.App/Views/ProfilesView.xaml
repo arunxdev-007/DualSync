@@ -3,6 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:DualSync.App.Controls"
              xmlns:anim="clr-namespace:DualSync.App.Animations">
+    <UserControl.Resources>
+        <views:ProfileDeviceNameConverter xmlns:views="clr-namespace:DualSync.App.Views" x:Key="ProfileDeviceName" />
+    </UserControl.Resources>
     <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,6,20">
             <StackPanel x:Name="HeaderBlock" Margin="0,0,0,20">
@@ -15,7 +18,7 @@
             <Border x:Name="EditorCard" Style="{StaticResource GlassCard}" Margin="0,0,0,16">
                 <StackPanel>
                     <TextBlock Text="Profile name" Style="{StaticResource EyebrowLabel}" Margin="0,0,0,8" />
-                    <TextBox Style="{StaticResource GlassTextBox}"
+                    <TextBox AutomationProperties.Name="Profile name" Style="{StaticResource GlassTextBox}"
                              Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}"
                              Margin="0,0,0,14" />
 
@@ -23,18 +26,18 @@
                         <Button Content="Save as new"
                                 Style="{StaticResource PrimaryButton}"
                                 Command="{Binding CreateProfileCommand}"
-                                Click="OnActionConfirmPulse"
+
                                 Margin="0,0,10,8"
                                 Padding="16,9" />
                         <Button Content="Save changes"
                                 Style="{StaticResource SecondaryButton}"
                                 Command="{Binding SaveProfileCommand}"
-                                Click="OnActionConfirmPulse"
+
                                 Margin="0,0,10,8" />
                         <Button Content="Load profile"
                                 Style="{StaticResource SecondaryButton}"
                                 Command="{Binding LoadProfileCommand}"
-                                Click="OnActionConfirmPulse"
+
                                 Margin="0,0,10,8" />
                         <Button x:Name="RequestDeleteButton"
                                 Content="Delete"
@@ -107,10 +110,20 @@
                                             <TextBlock Text="{Binding UpdatedAtUtc, StringFormat=Updated {0:MMM d, HH:mm}}"
                                                        Style="{StaticResource BodyMuted}" FontSize="11.5" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Border DockPanel.Dock="Right" CornerRadius="9" Background="#1EFFFFFF"
-                                                BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,4" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Outputs.Count, StringFormat={}{0} outputs}"
-                                                       Style="{StaticResource MonoCaption}" FontSize="11" />
+                                        <Border DockPanel.Dock="Right" CornerRadius="9" Background="#10202734"
+                                                BorderBrush="#13202734" BorderThickness="1" Padding="10,4" VerticalAlignment="Center">
+                                            <TextBlock FontSize="11">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MonoCaption}">
+                                                        <Setter Property="Text" Value="{Binding Outputs.Count, StringFormat={}{0} outputs}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Outputs.Count}" Value="1">
+                                                                <Setter Property="Text" Value="1 output" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </Border>
                                     </DockPanel>
                                     <!-- Expandable profile output details (shown for selected card) -->
@@ -127,16 +140,23 @@
                                         </ItemsControl.Style>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border CornerRadius="8" Background="#18000000" Padding="10,5" Margin="0,3,0,0">
+                                                <Border CornerRadius="8" Background="#09202734" Padding="10,5" Margin="0,3,0,0">
                                                     <DockPanel LastChildFill="False">
-                                                        <TextBlock Text="{Binding EndpointId}" Style="{StaticResource MonoCaption}" FontSize="10.5"
-                                                                   MaxWidth="260" Foreground="{StaticResource SecondaryTextBrush}" />
+                                                        <TextBlock Style="{StaticResource BodyMuted}" FontSize="12" ToolTip="{Binding EndpointId}"
+                                                                   MaxWidth="260" TextTrimming="CharacterEllipsis">
+                                                            <TextBlock.Text>
+                                                                <MultiBinding Converter="{StaticResource ProfileDeviceName}" Mode="OneWay">
+                                                                    <Binding Path="EndpointId" />
+                                                                    <Binding Path="DataContext.DeviceNames" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                </MultiBinding>
+                                                            </TextBlock.Text>
+                                                        </TextBlock>
                                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                                             <TextBlock Text="{Binding Settings.Volume, StringFormat={}{0:P0}}"
                                                                        Style="{StaticResource MonoCaption}" FontSize="10.5" Margin="0,0,10,0" />
                                                             <TextBlock Text="{Binding Settings.DelayOffset.TotalMilliseconds, StringFormat={}{0:0} ms}"
                                                                        Style="{StaticResource MonoCaption}" FontSize="10.5"
-                                                                       Foreground="{DynamicResource AccentSecondaryLightBrush}" />
+                                                                       Foreground="{DynamicResource AccentInkBrush}" />
                                                         </StackPanel>
                                                     </DockPanel>
                                                 </Border>

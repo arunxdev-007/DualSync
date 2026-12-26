@@ -39,6 +39,9 @@ public partial class NotificationHost : System.Windows.Controls.UserControl
         string? details = null,
         TimeSpan? autoDismiss = null)
     {
+        var key = (title, message, severity, details);
+        if (ToastStack.Children.OfType<Border>().Any(item => Equals(item.Tag, key))) return;
+
         while (ToastStack.Children.Count >= MaxVisibleToasts)
         {
             ToastStack.Children.RemoveAt(0);
@@ -69,7 +72,8 @@ public partial class NotificationHost : System.Windows.Controls.UserControl
             BorderThickness = new Thickness(1),
             ClipToBounds = true,
             Opacity = 0.0,
-            RenderTransform = new TranslateTransform(26, 0),
+            Tag = key,
+            RenderTransform = new TranslateTransform(0, 6),
             MinWidth = 280,
             MaxWidth = 370
         };
@@ -211,25 +215,26 @@ public partial class NotificationHost : System.Windows.Controls.UserControl
         card.Child = outerGrid;
         ToastStack.Children.Add(card);
 
-        // Slide + fade entrance (300 ms).
-        if (MotionSettings.IsReducedMotion)
+        // Brief lift on arrival.
+        if (!MotionSettings.CanAnimate)
         {
             card.Opacity = 1.0;
-            ((TranslateTransform)card.RenderTransform).X = 0;
+            ((TranslateTransform)card.RenderTransform).Y = 0;
         }
         else
         {
             var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
-            card.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+            card.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(MotionSettings.Switch)) { EasingFunction = ease });
             ((TranslateTransform)card.RenderTransform).BeginAnimation(
-                TranslateTransform.XProperty,
-                new DoubleAnimation(26.0, 0.0, TimeSpan.FromMilliseconds(300)) { EasingFunction = ease });
+                TranslateTransform.YProperty,
+                new DoubleAnimation(6.0, 0.0, TimeSpan.FromMilliseconds(MotionSettings.Switch)) { EasingFunction = ease });
         }
 
         var duration = autoDismiss ?? (severity == ToastSeverity.Error ? TimeSpan.Zero : TimeSpan.FromSeconds(4.2));
         if (duration > TimeSpan.Zero)
         {
             var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = duration };
+            card.Unloaded += (_, _) => timer.Stop();
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
@@ -251,7 +256,7 @@ public partial class NotificationHost : System.Windows.Controls.UserControl
             };
             card.Loaded += (_, _) =>
             {
-                if (!MotionSettings.IsReducedMotion)
+                if (MotionSettings.CanAnimate)
                 {
                     progressBar.Width = card.ActualWidth;
                     progressBar.BeginAnimation(WidthProperty,
@@ -277,20 +282,20 @@ public partial class NotificationHost : System.Windows.Controls.UserControl
             return;
         }
 
-        if (MotionSettings.IsReducedMotion)
+        if (!MotionSettings.CanAnimate)
         {
             ToastStack.Children.Remove(card);
             return;
         }
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
-        var fade = new DoubleAnimation(card.Opacity, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease };
+        var fade = new DoubleAnimation(card.Opacity, 0.0, TimeSpan.FromMilliseconds(MotionSettings.Switch)) { EasingFunction = ease };
         fade.Completed += (_, _) => ToastStack.Children.Remove(card);
         card.BeginAnimation(OpacityProperty, fade);
         if (card.RenderTransform is TranslateTransform tr)
         {
-            tr.BeginAnimation(TranslateTransform.XProperty,
-                new DoubleAnimation(0.0, 22.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+            tr.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(tr.Y, 4.0, TimeSpan.FromMilliseconds(MotionSettings.Switch)) { EasingFunction = ease });
         }
     }
 }

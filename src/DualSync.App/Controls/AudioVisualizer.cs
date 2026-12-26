@@ -49,25 +49,30 @@ public sealed class AudioVisualizer : FrameworkElement
         MinHeight = 46;
         Loaded += (_, _) =>
         {
+            MotionSettings.Changed += OnPolicyChanged;
+            ThemeManager.ThemeChanged += OnThemeChanged;
             RebuildBrushes();
             EnsureRenderLoop();
         };
-        Unloaded += (_, _) => StopRenderLoop();
-        IsVisibleChanged += (_, _) =>
+        Unloaded += (_, _) =>
         {
-            if (IsVisible) EnsureRenderLoop();
-            else StopRenderLoop();
+            MotionSettings.Changed -= OnPolicyChanged;
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            StopRenderLoop();
         };
-        MotionSettings.Changed += (_, _) =>
-        {
-            if (MotionSettings.IsWindowActive && IsVisible) EnsureRenderLoop();
-            else StopRenderLoop();
-        };
-        ThemeManager.ThemeChanged += (_, _) =>
-        {
-            RebuildBrushes();
-            InvalidateVisual();
-        };
+        IsVisibleChanged += (_, _) => OnPolicyChanged(this, EventArgs.Empty);
+    }
+
+    private void OnPolicyChanged(object? sender, EventArgs e)
+    {
+        if (MotionSettings.IsWindowActive && IsVisible) EnsureRenderLoop();
+        else StopRenderLoop();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        RebuildBrushes();
+        InvalidateVisual();
     }
 
     public bool IsRoutingActive
@@ -99,7 +104,7 @@ public sealed class AudioVisualizer : FrameworkElement
         brush.Freeze();
         _barBrush = brush;
 
-        var idle = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+        var idle = new SolidColorBrush(Color.FromRgb(0xDE, 0xE1, 0xE6));
         idle.Freeze();
         _idleBarBrush = idle;
 
@@ -182,11 +187,15 @@ public sealed class AudioVisualizer : FrameworkElement
 
         var now = Stopwatch.GetTimestamp();
         var dt = Math.Clamp((now - _lastTicks) / (double)Stopwatch.Frequency, 0.001, 0.08);
+        // Keep the measured level readable without continuous motion.
+        if (MotionSettings.IsReducedMotion && now - _lastTicks < System.Diagnostics.Stopwatch.Frequency / 5) return;
         _lastTicks = now;
 
         var raw = IsRoutingActive
             ? Math.Clamp(_peakProvider?.Invoke() ?? (float)FallbackPeak, 0f, 1f)
             : 0.0;
+
+        if (IsRoutingActive && raw < 0.002 && !HasResidualEnergy()) return;
 
         // Smooth envelope — fast attack, natural decay during silence.
         if (raw >= _smoothedPeak)
@@ -201,6 +210,15 @@ public sealed class AudioVisualizer : FrameworkElement
         if (_smoothedPeak < 0.002)
         {
             _smoothedPeak = 0.0;
+        }
+
+        if (MotionSettings.IsReducedMotion)
+        {
+            Array.Fill(_history, _smoothedPeak);
+            if (!IsRoutingActive && _smoothedPeak == 0) StopRenderLoop();
+            Array.Clear(_peakDots);
+            InvalidateVisual();
+            return;
         }
 
         // Shift real peak history across the symmetric ribbon every ~32 ms.

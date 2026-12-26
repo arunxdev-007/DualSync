@@ -10,7 +10,7 @@
         <Setter Property="Background" Value="{DynamicResource GlassSurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource GlassBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="CornerRadius" Value="14" />
         <Setter Property="Padding" Value="20" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
@@ -19,7 +19,7 @@
         <Setter Property="Background" Value="{DynamicResource GlassSurfaceSubtleBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Padding" Value="16" />
     </Style>
 
@@ -64,8 +64,8 @@
     <!-- Frosted Glass Secondary Button -->
     <Style x:Key="SecondaryButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-        <Setter Property="Background" Value="#20FFFFFF" />
-        <Setter Property="BorderBrush" Value="#24FFFFFF" />
+        <Setter Property="Background" Value="#11FFFFFF" />
+        <Setter Property="BorderBrush" Value="#13FFFFFF" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -86,8 +86,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#2EFFFFFF" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#42FFFFFF" />
+                            <Setter TargetName="Chrome" Property="Background" Value="#18FFFFFF" />
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#22FFFFFF" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentPrimaryLightBrush}" />
@@ -133,42 +133,29 @@
 
     <!-- Floating Sidebar Nav Button -->
     <Style x:Key="NavButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="Padding" Value="14,11" />
-        <Setter Property="Margin" Value="0,2" />
-        <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
-        <Setter Property="FontSize" Value="13.5" />
-        <Setter Property="FontWeight" Value="Medium" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="anim:ButtonAnimations.EnableTactilePress" Value="True" />
-        <Setter Property="anim:ButtonAnimations.PressScale" Value="0.98" />
+        <Setter Property="Foreground" Value="{StaticResource NavigationTextBrush}"/>
+        <Setter Property="FontFamily" Value="{StaticResource BodyFont}"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Padding" Value="17,12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="anim:ButtonAnimations.EnableTactilePress" Value="True"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="7"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="Center" />
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="6" x:Name="Frame">
+                        <TextBlock x:Name="Label" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{TemplateBinding Foreground}"
+                                   FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#14FFFFFF" />
-                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentPrimaryLightBrush}" />
-                            <Setter TargetName="Chrome" Property="BorderThickness" Value="1" />
-                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Label" Property="Foreground" Value="White"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="Background" Value="#0bFFFFFF"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
-
-    <!-- Active Nav Item Tag Override -->
     <Style x:Key="IconResetButton" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -187,7 +174,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#1CFFFFFF" />
+                            <Setter TargetName="Chrome" Property="Background" Value="#0fFFFFFF" />
                             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -209,8 +196,8 @@
                     <Grid Width="46" Height="26">
                         <Border x:Name="PART_Track"
                                 CornerRadius="13"
-                                Background="#2CFFFFFF"
-                                BorderBrush="#26FFFFFF"
+                                Background="#17FFFFFF"
+                                BorderBrush="#14FFFFFF"
                                 BorderThickness="1">
                             <Border x:Name="PART_ActiveFill"
                                     CornerRadius="7"
@@ -221,7 +208,7 @@
                                 Width="20"
                                 Height="20"
                                 CornerRadius="10"
-                                Background="#F8FAFF"
+                                Background="#D9DCE5"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
                                 Margin="3,0,0,0">
@@ -291,7 +278,7 @@
                         <!-- Track Background -->
                         <Border Height="6"
                                 CornerRadius="3"
-                                Background="#26FFFFFF"
+                                Background="#558591A5"
                                 VerticalAlignment="Center" />
                         <Track x:Name="PART_Track" VerticalAlignment="Center">
                             <Track.DecreaseRepeatButton>
@@ -326,8 +313,8 @@
                                 Margin="0,-24,0,0"
                                 Padding="7,2"
                                 CornerRadius="7"
-                                Background="#E61E2436"
-                                BorderBrush="#44FFFFFF"
+                                Background="#292D36"
+                                BorderBrush="#23FFFFFF"
                                 BorderThickness="1"
                                 Opacity="0"
                                 IsHitTestVisible="False">
@@ -350,8 +337,8 @@
     <!-- Animated Mute Toggle Button -->
     <Style x:Key="MuteToggle" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
-        <Setter Property="Background" Value="#20FFFFFF" />
-        <Setter Property="BorderBrush" Value="#24FFFFFF" />
+        <Setter Property="Background" Value="#11FFFFFF" />
+        <Setter Property="BorderBrush" Value="#13FFFFFF" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="Cursor" Value="Hand" />
@@ -395,7 +382,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#2EFFFFFF" />
+                            <Setter TargetName="Chrome" Property="Background" Value="#18FFFFFF" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Chrome" Property="Background" Value="{StaticResource DangerSoftBrush}" />
@@ -408,7 +395,7 @@
                                         <DoubleAnimation Storyboard.TargetName="UnmutedIcon" Storyboard.TargetProperty="Opacity"
                                                          To="0" Duration="0:0:0.14" />
                                         <DoubleAnimation Storyboard.TargetName="MutedIcon" Storyboard.TargetProperty="Opacity"
-                                                         To="1" Duration="0:0:0.18" />
+                                                         To="1" Duration="{StaticResource DurationToggle}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -416,7 +403,7 @@
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="UnmutedIcon" Storyboard.TargetProperty="Opacity"
-                                                         To="1" Duration="0:0:0.18" />
+                                                         To="1" Duration="{StaticResource DurationToggle}" />
                                         <DoubleAnimation Storyboard.TargetName="MutedIcon" Storyboard.TargetProperty="Opacity"
                                                          To="0" Duration="0:0:0.14" />
                                     </Storyboard>
@@ -438,14 +425,14 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Content" Value="Add output" />
         <Setter Property="anim:ButtonAnimations.EnableTactilePress" Value="True" />
-        <Setter Property="anim:ButtonAnimations.PressScale" Value="0.95" />
+        <Setter Property="anim:ButtonAnimations.PressScale" Value="0.98" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <Border x:Name="Box"
                             CornerRadius="11"
-                            Background="#20FFFFFF"
-                            BorderBrush="#34FFFFFF"
+                            Background="#11FFFFFF"
+                            BorderBrush="#1bFFFFFF"
                             BorderThickness="1"
                             Padding="13,8"
                             MinWidth="120">
@@ -478,7 +465,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="#2DFFFFFF" />
+                            <Setter TargetName="Box" Property="Background" Value="#17FFFFFF" />
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentPrimaryLightBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
@@ -494,7 +481,7 @@
                                         <DoubleAnimation Storyboard.TargetName="CheckPath" Storyboard.TargetProperty="Opacity"
                                                          To="1" Duration="0:0:0.12" />
                                         <DoubleAnimation Storyboard.TargetName="CheckPath" Storyboard.TargetProperty="StrokeDashOffset"
-                                                         From="24" To="0" Duration="0:0:0.19">
+                                                         From="24" To="0" Duration="{StaticResource DurationCheck}">
                                             <DoubleAnimation.EasingFunction>
                                                 <CubicEase EasingMode="EaseOut" />
                                             </DoubleAnimation.EasingFunction>
@@ -548,11 +535,11 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#42FFFFFF" />
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#22FFFFFF" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentPrimaryLightBrush}" />
-                            <Setter TargetName="Chrome" Property="Background" Value="#E0131826" />
+                            <Setter TargetName="Chrome" Property="Background" Value="#343947" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -565,10 +552,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Thumb}">
-                    <Border x:Name="Bar" Background="#32FFFFFF" CornerRadius="3" Margin="2" />
+                    <Border x:Name="Bar" Background="#1aFFFFFF" CornerRadius="3" Margin="2" />
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bar" Property="Background" Value="#58FFFFFF" />
+                            <Setter TargetName="Bar" Property="Background" Value="#2eFFFFFF" />
                         </Trigger>
                         <Trigger Property="IsDragging" Value="True">
                             <Setter TargetName="Bar" Property="Background" Value="{DynamicResource AccentPrimaryLightBrush}" />
@@ -598,6 +585,7 @@
 
     <!-- Clean ListBoxItem container for Profile Cards -->
     <Style x:Key="ProfileListItem" TargetType="ListBoxItem">
+        <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0,0,0,8" />
@@ -608,16 +596,16 @@
                 <ControlTemplate TargetType="ListBoxItem">
                     <Border x:Name="Card"
                             CornerRadius="14"
-                            Background="#16FFFFFF"
-                            BorderBrush="#1AFFFFFF"
+                            Background="#0bFFFFFF"
+                            BorderBrush="#0eFFFFFF"
                             BorderThickness="1"
                             Padding="14,12">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Card" Property="Background" Value="#24FFFFFF" />
-                            <Setter TargetName="Card" Property="BorderBrush" Value="#34FFFFFF" />
+                            <Setter TargetName="Card" Property="Background" Value="#13FFFFFF" />
+                            <Setter TargetName="Card" Property="BorderBrush" Value="#1bFFFFFF" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoftFillBrush}" />

@@ -11,7 +11,7 @@
                     <TextBlock Text="Monitor capture, buffers and dropped frames."
                                Style="{StaticResource BodySecondary}" Margin="0,5,0,0" />
                 </StackPanel>
-                <Button DockPanel.Dock="Right"
+                <Button DockPanel.Dock="Right" AutomationProperties.Name="Export report"
                         Style="{StaticResource SecondaryButton}"
                         Command="{Binding ExportDiagnosticsCommand}"
                         VerticalAlignment="Center">
@@ -31,9 +31,9 @@
                             <TextBlock Text="Capture stream" Style="{StaticResource SectionHeading}" />
                             <TextBlock Text="{Binding CaptureFormatText}" Style="{StaticResource MonoCaption}" Margin="0,4,0,0" />
                         </StackPanel>
-                        <Border DockPanel.Dock="Right" CornerRadius="10" Background="#1EFFFFFF"
-                                BorderBrush="#26FFFFFF" BorderThickness="1" Padding="10,4" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding RoutingStateText}" FontSize="12" FontWeight="SemiBold" />
+                        <Border DockPanel.Dock="Right" CornerRadius="10" Background="#10202734"
+                                BorderBrush="#14202734" BorderThickness="1" Padding="10,4" VerticalAlignment="Center">
+                            <TextBlock x:Name="StateText" TargetUpdated="OnStateChanged" Text="{Binding RoutingStateText, NotifyOnTargetUpdated=True}" FontSize="12" FontWeight="SemiBold" />
                         </Border>
                     </DockPanel>
 
@@ -74,21 +74,21 @@
                                         <TextBlock Text="{Binding StateLabel}" Style="{StaticResource BodyMuted}" FontSize="11.5" Margin="0,2,0,0" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding BufferedFrames, StringFormat={}{0:N0}}" Style="{StaticResource MetricValue}" />
+                                        <TextBlock Text="{Binding BufferedFrames, StringFormat={}{0:N0}}" Typography.NumeralAlignment="Tabular" Style="{StaticResource MetricValue}" />
                                         <TextBlock Text="buffered" Style="{StaticResource BodyMuted}" FontSize="11" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding DroppedFrames, StringFormat={}{0:N0}}" Style="{StaticResource MetricValue}" />
+                                        <TextBlock Text="{Binding DroppedFrames, StringFormat={}{0:N0}}" Typography.NumeralAlignment="Tabular" Style="{StaticResource MetricValue}" />
                                         <TextBlock Text="dropped" Style="{StaticResource BodyMuted}" FontSize="11" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding UnderrunFrames, StringFormat={}{0:N0}}" Style="{StaticResource MetricValue}" />
+                                        <TextBlock Text="{Binding UnderrunFrames, StringFormat={}{0:N0}}" Typography.NumeralAlignment="Tabular" Style="{StaticResource MetricValue}" />
                                         <TextBlock Text="underrun" Style="{StaticResource BodyMuted}" FontSize="11" />
                                     </StackPanel>
                                 </Grid>
                                 <ProgressBar Minimum="0" Maximum="1" Value="{Binding BufferRatio, Mode=OneWay}"
                                              Height="3" Margin="0,10,0,0" BorderThickness="0"
-                                             Background="#1EFFFFFF" Foreground="{DynamicResource AccentSecondaryLightBrush}" />
+                                             Background="#10202734" Foreground="{DynamicResource AccentInkBrush}" />
                             </StackPanel>
                         </Border>
                     </DataTemplate>
@@ -99,7 +99,7 @@
             <Border Style="{StaticResource GlassCard}">
                 <StackPanel>
                     <TextBlock Text="Recent logs" Style="{StaticResource SectionHeading}" Margin="0,0,0,10" />
-                    <Border CornerRadius="12" Background="#88090C13" BorderBrush="#14FFFFFF" BorderThickness="1" Padding="14,10">
+                    <Border CornerRadius="12" Background="#14161C" BorderBrush="#0a202734" BorderThickness="1" Padding="14,10">
                         <ItemsControl ItemsSource="{Binding RecentLogEntries}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>

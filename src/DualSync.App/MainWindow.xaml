@@ -5,331 +5,159 @@
         xmlns:views="clr-namespace:DualSync.App.Views"
         xmlns:viewmodels="clr-namespace:DualSync.App.ViewModels"
         Title="DualSync"
-        Width="1220"
-        Height="810"
-        MinWidth="800"
+        Width="1160"
+        Height="800"
+        MinWidth="810"
         MinHeight="570"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource CanvasDeepBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource BodyFont}"
-        FontSize="13.5"
+        FontSize="14"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         KeyDown="OnWindowKeyDown"
         StateChanged="OnWindowStateChanged">
 
-    <Grid x:Name="WindowRoot" RenderTransformOrigin="0.5,0.5">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="SideLink" TargetType="Button" BasedOn="{StaticResource NavButton}">
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Item" Margin="0,3" Background="{TemplateBinding Background}" CornerRadius="9">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Width="19" Height="19" Margin="15,0,0,0" Stretch="Uniform" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <TextBlock x:Name="Title" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" Margin="13,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="#30333D"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Item" Property="Background" Value="#383B46"/></Trigger>
+                            <DataTrigger Binding="{Binding Visibility, ElementName=BrandName}" Value="Collapsed"><Setter TargetName="Title" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="WindowCommand" TargetType="Button" BasedOn="{StaticResource NavButton}">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+    </Window.Resources>
+    <Grid x:Name="WindowRoot" Background="{DynamicResource CanvasBackgroundBrush}" RenderTransformOrigin="0.5,0.5">
         <Grid.RenderTransform>
-            <ScaleTransform x:Name="WindowScale" ScaleX="1" ScaleY="1" />
+            <ScaleTransform x:Name="WindowScale"/>
         </Grid.RenderTransform>
-
-        <Border Background="{DynamicResource CanvasBackgroundBrush}" />
-
-        <!-- Main Application Shell -->
-        <Grid x:Name="ShellGrid" Margin="0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="SidebarColumn" Width="234" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- Floating Frosted-Glass Sidebar -->
-            <Border x:Name="SidebarBorder"
-                    Grid.Column="0"
-                    CornerRadius="0"
-                    Background="{DynamicResource RailBrush}"
-                    BorderBrush="{StaticResource GlassBorderBrush}"
-                    BorderThickness="0,0,1,0"
-                    Padding="10,24,10,14">
-                <Border.RenderTransform>
-                    <TranslateTransform x:Name="SidebarShift" X="0" />
-                </Border.RenderTransform>
+        <Grid x:Name="ShellGrid">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="46"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="54"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition x:Name="Rail" Width="188"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Border Grid.RowSpan="3" Background="#111318" BorderBrush="#292C33" BorderThickness="0,0,1,0">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="24" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <!-- Brand Lockup -->
-                    <StackPanel Orientation="Horizontal" Margin="6,2,0,0">
-                        <Border Width="34" Height="34" CornerRadius="7" Background="{DynamicResource AccentGradientBrush}">
-                            <Path Data="{x:Static controls:StatusIcons.DualWave}"
-                                  Stroke="#101216"
-                                  StrokeThickness="2.2"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Stretch="Uniform"
-                                  Margin="7" />
-                        </Border>
-                        <StackPanel VerticalAlignment="Center" Margin="11,0,0,0">
-                            <TextBlock Text="DualSync" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="SemiBold" />
-                            <TextBlock Text="Windows audio" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="0,-1,0,0" />
-                        </StackPanel>
+                    <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition/></Grid.RowDefinitions>
+                    <StackPanel x:Name="Brand" Orientation="Horizontal" Margin="32,0,0,0" VerticalAlignment="Center">
+                        <Path Data="M 2,13 V 20 M 8,6 V 25 M 14,2 V 21 M 20,10 V 29 M 26,5 V 24 M 32,11 V 18"
+                              Stroke="{DynamicResource AccentPrimaryLightBrush}" StrokeThickness="4.1"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="BrandName" Text="DualSync" Margin="11,0,0,2" FontSize="21" FontWeight="SemiBold"
+                                   FontFamily="{StaticResource DisplayFont}" Foreground="White" VerticalAlignment="Center"/>
                     </StackPanel>
-
-                    <!-- Navigation Stack with Spring-Gliding Selection Pill -->
-                    <Grid x:Name="NavContainer" Grid.Row="2" Margin="0,4,0,0">
-                        <Border x:Name="NavActivePill"
-                                VerticalAlignment="Top"
-                                HorizontalAlignment="Stretch"
-                                Height="42"
-                                CornerRadius="7"
-                                Background="{DynamicResource AccentSoftFillBrush}"
-                                BorderBrush="{DynamicResource AccentBorderBrush}"
-                                BorderThickness="1"
-                                IsHitTestVisible="False">
-                            <Border.RenderTransform>
-                                <TranslateTransform Y="0" />
-                            </Border.RenderTransform>
-                            <Border Width="3" Height="18" CornerRadius="1.5"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    Margin="3,0,0,0"
-                                    Background="{DynamicResource AccentPrimaryLightBrush}" />
-                        </Border>
-
-                        <StackPanel x:Name="NavStack">
-                            <Button x:Name="NavOverview" Style="{StaticResource NavButton}"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="{x:Static viewmodels:MainSection.Overview}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{x:Static controls:StatusIcons.Overview}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Stretch="Uniform" Width="16" Height="16" Margin="4,0,12,0" />
-                                    <TextBlock Text="Overview" />
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="NavDevices" Style="{StaticResource NavButton}"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="{x:Static viewmodels:MainSection.Devices}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{x:Static controls:StatusIcons.Devices}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Stretch="Uniform" Width="16" Height="16" Margin="4,0,12,0" />
-                                    <TextBlock Text="Devices" />
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="NavSynchronization" Style="{StaticResource NavButton}"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="{x:Static viewmodels:MainSection.Synchronization}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{x:Static controls:StatusIcons.Sync}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Stretch="Uniform" Width="16" Height="16" Margin="4,0,12,0" />
-                                    <TextBlock Text="Sync" />
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="NavProfiles" Style="{StaticResource NavButton}"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="{x:Static viewmodels:MainSection.Profiles}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{x:Static controls:StatusIcons.Profiles}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Stretch="Uniform" Width="16" Height="16" Margin="4,0,12,0" />
-                                    <TextBlock Text="Profiles" />
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="NavDiagnostics" Style="{StaticResource NavButton}"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="{x:Static viewmodels:MainSection.Diagnostics}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{x:Static controls:StatusIcons.Diagnostics}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Stretch="Uniform" Width="16" Height="16" Margin="4,0,12,0" />
-                                    <TextBlock Text="Diagnostics" />
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="NavSettings" Style="{StaticResource NavButton}"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="{x:Static viewmodels:MainSection.Settings}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{x:Static controls:StatusIcons.Settings}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Stretch="Uniform" Width="16" Height="16" Margin="4,0,12,0" />
-                                    <TextBlock Text="Settings" />
-                                </StackPanel>
-                            </Button>
+                    <Grid Grid.Row="1" x:Name="NavContainer" VerticalAlignment="Top" Margin="10,20,10,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <StackPanel Orientation="Vertical" x:Name="NavStack">
+                            <Button x:Name="NavOverview" Style="{StaticResource SideLink}" Content="Overview" ToolTip="Overview" Tag="{x:Static controls:StatusIcons.Overview}"
+                                    Command="{Binding NavigateCommand}" CommandParameter="{x:Static viewmodels:MainSection.Overview}" />
+                            <Button x:Name="NavDevices" Style="{StaticResource SideLink}" Content="Devices" ToolTip="Devices" Tag="{x:Static controls:StatusIcons.Devices}"
+                                    Command="{Binding NavigateCommand}" CommandParameter="{x:Static viewmodels:MainSection.Devices}" />
+                            <Button x:Name="NavSynchronization" Style="{StaticResource SideLink}" Content="Sync" ToolTip="Sync" Tag="{x:Static controls:StatusIcons.Sync}"
+                                    Command="{Binding NavigateCommand}" CommandParameter="{x:Static viewmodels:MainSection.Synchronization}" />
+                            <Button x:Name="NavProfiles" Style="{StaticResource SideLink}" Content="Profiles" ToolTip="Profiles" Tag="{x:Static controls:StatusIcons.Profiles}"
+                                    Command="{Binding NavigateCommand}" CommandParameter="{x:Static viewmodels:MainSection.Profiles}" />
+                            <Button x:Name="NavDiagnostics" Style="{StaticResource SideLink}" Content="Diagnostics" ToolTip="Diagnostics" Tag="{x:Static controls:StatusIcons.Diagnostics}"
+                                    Command="{Binding NavigateCommand}" CommandParameter="{x:Static viewmodels:MainSection.Diagnostics}" />
+                            <Button x:Name="NavSettings" Style="{StaticResource SideLink}" Content="Settings" ToolTip="Settings" Tag="{x:Static controls:StatusIcons.Settings}"
+                                    Command="{Binding NavigateCommand}" CommandParameter="{x:Static viewmodels:MainSection.Settings}" />
                         </StackPanel>
+                        <Border x:Name="NavActivePill" Height="22" Width="3" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsHitTestVisible="False" Background="{DynamicResource AccentPrimaryLightBrush}"/>
                     </Grid>
 
-                    <!-- Live System Mix Sidebar Pill -->
-                    <Border Grid.Row="3" CornerRadius="7" Background="#09000000" BorderBrush="#1FFFFFFF"
-                            BorderThickness="1" Padding="13,12">
-                        <StackPanel>
-                            <DockPanel LastChildFill="False">
-                                <TextBlock Text="System mix" FontSize="12.5" FontWeight="SemiBold" />
-                                <Ellipse DockPanel.Dock="Right" Width="7" Height="7" VerticalAlignment="Center">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="{StaticResource MutedBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsRouting}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsRecovering}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsFaulted}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource DangerBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
-                            </DockPanel>
-                            <TextBlock Text="{Binding RoutingStateText}" Style="{StaticResource BodyMuted}" FontSize="11.5" Margin="0,3,0,9" />
-                            <controls:LevelMeter x:Name="SidebarMixMeter" BarHeight="4" IsActive="{Binding IsRouting}" Level="{Binding InputPeak, Mode=OneWay}" />
-                        </StackPanel>
-                    </Border>
                 </Grid>
             </Border>
-
-            <!-- Content Workspace -->
-            <Grid Grid.Column="1" Margin="24,12,18,18">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="46" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <!-- Top Utility Bar -->
-                <DockPanel LastChildFill="False" VerticalAlignment="Center" Margin="2,0,6,0">
-                    <TextBlock Text="{Binding SectionTitle, StringFormat=DualSync    /    {0}}" FontSize="12.5" FontWeight="SemiBold"
-                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Live Status Capsule -->
-                        <Border x:Name="StatusCapsule" CornerRadius="7" Padding="11,6" Margin="0,0,10,0"
-                                BorderThickness="1" Cursor="Hand" MouseLeftButtonUp="OnStatusCapsuleClicked">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Background" Value="#1CFFFFFF" />
-                                    <Setter Property="BorderBrush" Value="#24FFFFFF" />
+            <Border Grid.Column="1">
+                <Grid>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Margin="0,0,12,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button Style="{StaticResource WindowCommand}" Content="&#xE921;" AutomationProperties.Name="Minimize" Click="MinimizeWindow"/>
+                        <Button Style="{StaticResource WindowCommand}" x:Name="MaximizeControl" Content="&#xE922;" AutomationProperties.Name="Maximize or restore" Click="MaximizeWindow"/>
+                        <Button Style="{StaticResource WindowCommand}" Content="&#xE8BB;" AutomationProperties.Name="Close" Click="CloseWindow"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Grid Grid.Column="1" Grid.Row="1" ClipToBounds="True">
+                <views:DashboardView x:Name="OverviewPage"/>
+                <views:DevicesView x:Name="DevicesPage" Margin="32,8,26,18" MaxWidth="1180" Visibility="Collapsed"/>
+                <views:SynchronizationView x:Name="SyncPage" Margin="32,8,26,0" MaxWidth="1180" Visibility="Collapsed"/>
+                <views:ProfilesView x:Name="ProfilesPage" Margin="32,8,26,0" MaxWidth="1180" Visibility="Collapsed"/>
+                <views:DiagnosticsView x:Name="DiagnosticsPage" Margin="32,8,26,0" MaxWidth="1180" Visibility="Collapsed"/>
+                <views:SettingsView x:Name="SettingsPage" Margin="32,8,26,0" MaxWidth="1180" Visibility="Collapsed"/>
+            </Grid>
+            <Border Grid.Column="1" Grid.Row="2" Margin="30,0,30,10" Background="{StaticResource DangerSoftBrush}"
+                    CornerRadius="8" Padding="14,9" Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconResetButton}" Content="Dismiss" Command="{Binding ClearErrorCommand}"/>
+                    <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Border>
+            <Border Grid.ColumnSpan="2" Grid.Row="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="34,0" Background="#111318">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="OnStatusCapsuleClicked" ToolTip="View diagnostics">
+                        <Ellipse x:Name="StatusDot" Height="8" Width="8" Margin="0,1,10,0">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="#8A909A"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsRouting}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}" />
-                                            <Setter Property="BorderBrush" Value="{StaticResource SuccessBorderBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsRecovering}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource WarningSoftBrush}" />
-                                            <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsFaulted}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource DangerSoftBrush}" />
-                                            <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
-                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsRouting}" Value="True"><Setter Property="Fill" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Fill" Value="{StaticResource WarningBrush}"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding IsFaulted}" Value="True"><Setter Property="Fill" Value="{StaticResource DangerBrush}"/></DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Border.Style>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse x:Name="StatusDot" Width="7.5" Height="7.5" Margin="0,0,7,0">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="{StaticResource MutedBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsRouting}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsRecovering}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsFaulted}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource DangerBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
-                                <TextBlock FontSize="12" FontWeight="SemiBold">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="Standby" />
-                                            <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsRouting}" Value="True">
-                                                    <Setter Property="Text" Value="Connected" />
-                                                    <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsRecovering}" Value="True">
-                                                    <Setter Property="Text" Value="Reconnecting" />
-                                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsFaulted}" Value="True">
-                                                    <Setter Property="Text" Value="Attention" />
-                                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Refresh Devices Button with Spinning Icon -->
-                        <Button x:Name="RefreshTopButton"
-                                Style="{StaticResource SecondaryButton}"
-                                Command="{Binding RefreshDevicesCommand}"
-                                Click="OnRefreshButtonClicked"
-                                Padding="12,7"
-                                FontSize="12"
-                                ToolTip="Refresh audio devices (Ctrl+R)">
-                            <StackPanel Orientation="Horizontal">
-                                <Path x:Name="RefreshIcon"
-                                      Data="{x:Static controls:StatusIcons.Refresh}"
-                                      Stroke="{StaticResource TextBrush}"
-                                      StrokeThickness="1.8"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      Stretch="Uniform"
-                                      Width="13" Height="13"
-                                      Margin="0,0,7,0"
-                                      RenderTransformOrigin="0.5,0.5">
-                                    <Path.RenderTransform>
-                                        <RotateTransform x:Name="RefreshRotate" Angle="0" />
-                                    </Path.RenderTransform>
-                                </Path>
-                                <TextBlock Text="Refresh" />
-                            </StackPanel>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding RoutingStateText}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                        <Border Width="1" Height="16" Background="{StaticResource LineBrush}" Margin="20,0"/>
+                        <TextBlock Text="{Binding CaptureFormatText}" Style="{StaticResource BodyMuted}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Input" Style="{StaticResource BodyMuted}" VerticalAlignment="Center"/>
+                        <controls:LevelMeter x:Name="SidebarMixMeter" Width="118" Margin="12,0" BarHeight="5" VerticalAlignment="Center"
+                                             IsActive="{Binding IsRouting}" Level="{Binding InputPeak, Mode=OneWay}"/>
+                        <TextBlock Text="{Binding InputPeak, StringFormat={}{0:P0}}" Width="42" TextAlignment="Right" Style="{StaticResource BodyMuted}" VerticalAlignment="Center"/>
+                        <Button Style="{StaticResource IconResetButton}" Margin="14,0,0,0" ToolTip="Refresh devices (Ctrl+R)"
+                                AutomationProperties.Name="Refresh devices" Click="OnRefreshButtonClicked" Command="{Binding RefreshDevicesCommand}">
+                            <Path Data="{x:Static controls:StatusIcons.Refresh}" Stroke="{StaticResource TextBrush}" StrokeThickness="1.65"
+                                  Stretch="Uniform" Width="16" Height="16" RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform><RotateTransform x:Name="RefreshRotate"/></Path.RenderTransform>
+                            </Path>
                         </Button>
                     </StackPanel>
-                </DockPanel>
-
-                <!-- Animated Page Container -->
-                <Grid Grid.Row="1" Margin="0,12,0,0" ClipToBounds="False">
-                    <views:DashboardView x:Name="OverviewPage" />
-                    <views:DevicesView x:Name="DevicesPage" Visibility="Collapsed" />
-                    <views:SynchronizationView x:Name="SyncPage" Visibility="Collapsed" />
-                    <views:ProfilesView x:Name="ProfilesPage" Visibility="Collapsed" />
-                    <views:DiagnosticsView x:Name="DiagnosticsPage" Visibility="Collapsed" />
-                    <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />
                 </Grid>
-
-                <!-- Inline Dismissable Error Banner -->
-                <Border Grid.Row="2"
-                        CornerRadius="7"
-                        Background="{StaticResource DangerSoftBrush}"
-                        BorderBrush="{StaticResource DangerBorderBrush}"
-                        BorderThickness="1"
-                        Padding="14,10"
-                        Margin="0,8,4,0"
-                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
-                    <DockPanel LastChildFill="True">
-                        <Button Content="Dismiss"
-                                Command="{Binding ClearErrorCommand}"
-                                Style="{StaticResource IconResetButton}"
-                                Foreground="{StaticResource DangerBrush}"
-                                DockPanel.Dock="Right" />
-                        <TextBlock Text="{Binding ErrorText}" Foreground="#FFD4DC" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    </DockPanel>
-                </Border>
-            </Grid>
+            </Border>
         </Grid>
-
-        <!-- Floating Notification Toast Stack -->
-        <controls:NotificationHost x:Name="ToastHost" />
-
-        <!-- Non-blocking Launch Animation Overlay (~950 ms) -->
-        <controls:LaunchOverlay x:Name="LaunchSplash" Visibility="Collapsed" />
+        <controls:NotificationHost x:Name="ToastHost"/>
     </Grid>
 </Window>

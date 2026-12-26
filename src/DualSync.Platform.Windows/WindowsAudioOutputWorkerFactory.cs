@@ -33,15 +33,27 @@ public sealed partial class WindowsAudioOutputWorkerFactory : IAudioOutputWorker
         ArgumentNullException.ThrowIfNull(inputFormat);
         ArgumentNullException.ThrowIfNull(settings);
         return Task.Run<IAudioOutputWorker>(
-            () => StartOnWorkerThread(endpointId, inputFormat, settings, cancellationToken),
+            () => StartOnWorkerThread(endpointId, inputFormat, settings, null, cancellationToken),
             cancellationToken);
+    }
+
+    public Task<IAudioOutputWorker> StartForCaptureAsync(string captureId, string endpointId,
+        AudioFormat inputFormat, AudioOutputSettings settings, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(captureId);
+        if (string.Equals(captureId, endpointId, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Cannot render to the loopback source.");
+        }
+        return Task.Run<IAudioOutputWorker>(
+            () => StartOnWorkerThread(endpointId, inputFormat, settings, captureId, cancellationToken), cancellationToken);
     }
 
     private WindowsAudioOutputWorker StartOnWorkerThread(
         string endpointId,
         AudioFormat inputFormat,
         AudioOutputSettings settings,
-        CancellationToken cancellationToken)
+        string? captureId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var endpointInfo = _endpointSource.EnumerateRenderEndpoints()
@@ -51,7 +63,7 @@ public sealed partial class WindowsAudioOutputWorkerFactory : IAudioOutputWorker
             throw new InvalidOperationException($"Render endpoint '{endpointId}' is not active.");
         }
 
-        if (endpointInfo.IsDefault)
+        if (endpointInfo.IsDefault && captureId == null)
         {
             throw new InvalidOperationException(
                 "The current default render endpoint is reserved for normal playback and loopback capture.");
@@ -73,15 +85,16 @@ public sealed partial class WindowsAudioOutputWorkerFactory : IAudioOutputWorker
             player = new WasapiPlayerBuilder()
                 .WithDevice(endpoint)
                 .WithSharedMode()
-                .WithLatency(80)
+                .WithLatency(50)
                 .WithMmcssThreadPriority("Audio")
                 .Build();
 
-            worker = new WindowsAudioOutputWorker(endpoint, player, inputFormat, settings);
+            worker = new WindowsAudioOutputWorker(endpoint, player, inputFormat, settings, stabilizeDelay: captureId != null);
             endpoint = null;
             player = null;
             cancellationToken.ThrowIfCancellationRequested();
             worker.Start();
+            if (captureId != null) worker.WaitForClock(cancellationToken);
             if (_logger is { } logger && logger.IsEnabled(LogLevel.Information))
             {
                 LogOutputStarted(
@@ -105,8 +118,8 @@ public sealed partial class WindowsAudioOutputWorkerFactory : IAudioOutputWorker
             }
             else
             {
-                player?.Dispose();
-                endpoint?.Dispose();
+                try { player?.Dispose(); }
+                finally { endpoint?.Dispose(); }
             }
 
             throw;
@@ -145,13 +158,14 @@ internal sealed class WindowsAudioOutputWorker : IAudioOutputWorker
         MMDevice endpoint,
         WasapiPlayer player,
         AudioFormat format,
-        AudioOutputSettings settings)
+        AudioOutputSettings settings,
+        bool stabilizeDelay)
     {
         _endpoint = endpoint;
         _endpointId = endpoint.ID;
         _endpointName = endpoint.FriendlyName;
         _player = player;
-        _buffer = new AudioOutputBuffer(format, settings);
+        _buffer = new AudioOutputBuffer(format, settings, reserveMilliseconds: 30, stabilizeDelay: stabilizeDelay);
         _provider = new AudioOutputWaveProvider(format, _buffer);
         _player.PlaybackStopped += OnPlaybackStopped;
     }
@@ -181,6 +195,22 @@ internal sealed class WindowsAudioOutputWorker : IAudioOutputWorker
         _player.Init(_provider);
         Volatile.Write(ref _state, (int)AudioOutputWorkerState.Running);
         _player.Play();
+    }
+
+    // Only the background startup thread waits. Never queue live packets while
+    // Bluetooth is still negotiating the stream and the driver is not consuming.
+    internal void WaitForClock(CancellationToken cancellationToken)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        while (!_provider.ClockRunning)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (State != AudioOutputWorkerState.Running || started.Elapsed > TimeSpan.FromSeconds(4))
+            {
+                throw new InvalidOperationException("The output clock failed to start.", Failure);
+            }
+            Thread.Sleep(10);
+        }
     }
 
     public ValueTask DisposeAsync()
@@ -245,6 +275,9 @@ internal sealed class AudioOutputWaveProvider(AudioFormat format, AudioOutputBuf
 {
     private readonly WaveFormat _waveFormat = WaveFormat.CreateIeeeFloatWaveFormat(format.SampleRate, format.ChannelCount);
 
+    private int _frames;
+    internal bool ClockRunning => Volatile.Read(ref _frames) >= _waveFormat.SampleRate / 3;
+
     public WaveFormat WaveFormat => _waveFormat;
 
     public int Read(Span<byte> destination)
@@ -255,6 +288,10 @@ internal sealed class AudioOutputWaveProvider(AudioFormat format, AudioOutputBuf
         }
 
         buffer.Read(MemoryMarshal.Cast<byte, float>(destination));
+        if (!ClockRunning)
+        {
+            Volatile.Write(ref _frames, _frames + destination.Length / _waveFormat.BlockAlign);
+        }
         return destination.Length;
     }
 }

@@ -56,11 +56,6 @@ public partial class ProfilesView : System.Windows.Controls.UserControl
         HideDeleteConfirm();
     }
 
-    private void OnActionConfirmPulse(object sender, RoutedEventArgs e)
-    {
-        DeviceAnimations.PlayConfirmationPulse(EditorCard);
-    }
-
     private void OnRequestDeleteClicked(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel { SelectedProfile: not null })
@@ -77,11 +72,14 @@ public partial class ProfilesView : System.Windows.Controls.UserControl
         }
 
         var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
-        DeleteConfirmBar.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-        DeleteConfirmShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
+        DeleteConfirmBar.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(MotionSettings.Switch)) { EasingFunction = ease });
+        DeleteConfirmShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(MotionSettings.Navigate)) { EasingFunction = ease });
     }
 
-    private void OnCancelDeleteClicked(object sender, RoutedEventArgs e) => HideDeleteConfirm();
+    private void OnCancelDeleteClicked(object sender, RoutedEventArgs e) {
+        HideDeleteConfirm();
+        RequestDeleteButton.Focus();
+    }
 
     private void OnConfirmDeleteClicked(object sender, RoutedEventArgs e) => HideDeleteConfirm();
 
@@ -103,4 +101,14 @@ public partial class ProfilesView : System.Windows.Controls.UserControl
         fade.Completed += (_, _) => DeleteConfirmBar.Visibility = Visibility.Collapsed;
         DeleteConfirmBar.BeginAnimation(OpacityProperty, fade);
     }
+}
+
+public sealed class ProfileDeviceNameConverter : System.Windows.Data.IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => values is [string id, IReadOnlyDictionary<string, string> names] && names.TryGetValue(id, out var name)
+            ? name : "Unavailable output";
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, System.Globalization.CultureInfo culture)
+        => throw new NotSupportedException();
 }

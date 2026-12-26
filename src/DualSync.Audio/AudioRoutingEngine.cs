@@ -99,7 +99,18 @@ public sealed partial class AudioRoutingEngine : IAsyncDisposable
         }
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken = default)
+    private string? _pinnedSource;
+
+    public Task StartAsync(CancellationToken cancellationToken = default) =>
+        StartCoreAsync(null, cancellationToken);
+
+    public Task StartFromEndpointAsync(string endpointId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
+        return StartCoreAsync(endpointId, cancellationToken);
+    }
+
+    private async Task StartCoreAsync(string? endpointId, CancellationToken cancellationToken)
     {
         using var request = LinkRequest(cancellationToken);
         await _operationGate.WaitAsync(request.Token).ConfigureAwait(false);
@@ -112,6 +123,7 @@ public sealed partial class AudioRoutingEngine : IAsyncDisposable
                 throw new InvalidOperationException($"Cannot start from {State}.");
             }
 
+            _pinnedSource = endpointId;
             _failures = 0;
             SetState(AudioRoutingState.Starting);
             try
@@ -158,11 +170,18 @@ public sealed partial class AudioRoutingEngine : IAsyncDisposable
     {
         EnsureSafeToOpen();
         token.ThrowIfCancellationRequested();
-        var session = await _captureService.StartDefaultEndpointAsync(token).ConfigureAwait(false);
+        var session = _pinnedSource is { } id
+            ? await _captureService.StartEndpointAsync(id, token).ConfigureAwait(false)
+            : await _captureService.StartDefaultEndpointAsync(token).ConfigureAwait(false);
         try
         {
             token.ThrowIfCancellationRequested();
-            if (_resolveDefault is not null &&
+            if (_pinnedSource != null && !string.Equals(session.EndpointId, _pinnedSource, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new IOException("The capture source does not match the requested endpoint.");
+            }
+
+            if (_pinnedSource == null && _resolveDefault is not null &&
                 !string.Equals(session.EndpointId, await _resolveDefault(token).ConfigureAwait(false),
                     StringComparison.OrdinalIgnoreCase))
             {
@@ -199,7 +218,7 @@ public sealed partial class AudioRoutingEngine : IAsyncDisposable
 
     public Task CheckDefaultAsync(long generation, string? activeDefault, CancellationToken cancellationToken)
     {
-        if (generation != CaptureGeneration || State != AudioRoutingState.Running ||
+        if (_pinnedSource != null || generation != CaptureGeneration || State != AudioRoutingState.Running ||
             string.Equals(CaptureEndpointId, activeDefault, StringComparison.OrdinalIgnoreCase))
         {
             return Task.CompletedTask;
@@ -295,6 +314,12 @@ public sealed partial class AudioRoutingEngine : IAsyncDisposable
         _pumpTask = Task.Run(() => PumpAsync(session, generation, token), CancellationToken.None);
     }
 
+    private Task<IAudioOutputWorker> OpenOutputAsync(string id, AudioFormat format,
+        AudioOutputSettings settings, CancellationToken token) =>
+        _pinnedSource is { } captureId
+            ? _outputFactory.StartForCaptureAsync(captureId, id, format, settings, token)
+            : _outputFactory.StartAsync(id, format, settings, token);
+
     public async Task<AudioOutputStatus> AddOutputAsync(
         string endpointId,
         AudioOutputSettings? settings = null,
@@ -326,7 +351,7 @@ public sealed partial class AudioRoutingEngine : IAsyncDisposable
             IAudioOutputWorker worker;
             try
             {
-                worker = await _outputFactory.StartAsync(
+                worker = await OpenOutputAsync(
                     endpointId,
                     _captureSession.Format,
                     settings ?? new AudioOutputSettings(),
@@ -701,7 +726,7 @@ public sealed partial class AudioRoutingEngine : IAsyncDisposable
 
             try
             {
-                var worker = await _outputFactory.StartAsync(
+                var worker = await OpenOutputAsync(
                     output.EndpointId, _captureSession!.Format, output.Settings, cancellationToken).ConfigureAwait(false);
                 lock (_outputGate)
                 {

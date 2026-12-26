@@ -8,21 +8,57 @@
         <StackPanel Margin="0,0,6,20">
             <StackPanel x:Name="HeaderBlock" Margin="0,0,0,20">
                 <TextBlock Text="Synchronization" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="Adjust each additional output independently."
+                <TextBlock Text="Compare output timing with three short tones."
                            Style="{StaticResource BodySecondary}" Margin="0,5,0,0" TextWrapping="Wrap" />
             </StackPanel>
 
-            <!-- Honest Limitation Callout -->
-            <Border CornerRadius="7" Background="{StaticResource InfoSoftBrush}" BorderBrush="{StaticResource InfoBorderBrush}"
-                    BorderThickness="1" Padding="14,11" Margin="0,0,0,18">
-                <DockPanel>
-                    <Path Data="{x:Static controls:StatusIcons.Info}" Stroke="{StaticResource InfoBrush}"
-                          StrokeThickness="1.8" Stretch="Uniform" Width="15" Height="15"
-                          VerticalAlignment="Top" Margin="0,2,10,0" />
-                    <TextBlock Text="Delay is manual (0–5,000 ms). Double-click a slider to reset it."
-                               Style="{StaticResource BodyMuted}" Foreground="{StaticResource SecondaryTextBrush}"
-                               TextWrapping="Wrap" />
-                </DockPanel>
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Live app audio" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="{Binding VirtualInstructions}" Style="{StaticResource BodySecondary}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+                    <WrapPanel>
+                        <Button Content="Start virtual routing" Style="{StaticResource PrimaryButton}" Margin="0,0,10,4"
+                            Click="OnStartVirtual" IsEnabled="{Binding CanStartVirtual}"
+                            Visibility="{Binding IsStopped, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="Stop routing" Style="{StaticResource SecondaryButton}" Margin="0,0,10,4"
+                            Command="{Binding ToggleRoutingCommand}" Visibility="{Binding IsRouting, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="Volume mixer" Style="{StaticResource SecondaryButton}" Click="OnMixer" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16">
+                <StackPanel>
+                    <StackPanel Visibility="{Binding IsStopped, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Timing and local playback" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="{Binding PrimaryDeviceName}" Style="{StaticResource BodySecondary}" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding OutputSummary}" Style="{StaticResource BodySecondary}" TextWrapping="Wrap"/>
+                        <DockPanel Margin="0,18,0,4">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding SpeakerDelay, StringFormat={}{0} ms}" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="Windows output delay" Style="{StaticResource BodySecondary}"/>
+                        </DockPanel>
+                        <controls:AnimatedSlider x:Name="SpeakerDelayControl" Minimum="0" Maximum="1000"
+                            AutomationProperties.Name="Windows output delay in milliseconds"
+                            SmallChange="5" LargeChange="25" TickFrequency="5" IsSnapToTickEnabled="True"
+                            IsEnabled="{Binding CanPlayPair}" DefaultResetValue="0" ValueSuffix=" ms" ValueFormat="0"
+                            Value="{Binding SpeakerDelay, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Style="{StaticResource BodyMuted}" TextWrapping="Wrap" Margin="0,6,0,0"
+                            Text="Buds late? Increase the delay. Speakers late? Decrease it. Local files use Windows volume. Leaving Sync stops local playback."/>
+                    </StackPanel>
+                    <TextBlock Visibility="{Binding IsRouting, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource BodySecondary}" TextWrapping="Wrap"
+                        Text="{Binding LiveTestHint}"/>
+                    <WrapPanel Margin="0,16,0,0">
+                        <Button Content="Test play" Style="{StaticResource PrimaryButton}" Click="OnTestPlay"
+                            IsEnabled="{Binding CanPlayPair}" Margin="0,0,10,4"/>
+                        <Button Content="Play file…" Style="{StaticResource SecondaryButton}" Click="OnPlayFile"
+                            Visibility="{Binding IsStopped, Converter={StaticResource BoolToVisibility}}"
+                            IsEnabled="{Binding CanPlayPair}" Margin="0,0,10,4"/>
+                        <Button Content="Stop playback" Style="{StaticResource SecondaryButton}" Click="OnStopPair"
+                            IsEnabled="{Binding PlayingPair}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding PairMessage}" TextWrapping="Wrap" Style="{StaticResource BodyMuted}"
+                        Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
             </Border>
 
             <!-- Per-output Mixer Cards -->
@@ -39,22 +75,21 @@
                                 </Grid.RowDefinitions>
 
                                 <!-- Card Top Bar -->
-                                <DockPanel Margin="0,0,0,14" LastChildFill="False">
+                                <DockPanel Margin="0,0,0,14" LastChildFill="True">
                                     <Border Width="42" Height="42" CornerRadius="13" Background="{DynamicResource AccentSoftFillBrush}"
                                             BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" Margin="0,0,14,0">
-                                        <Path Data="{Binding IconGeometry}" Stroke="{DynamicResource AccentPrimaryLightBrush}"
+                                        <Path Data="{Binding IconGeometry}" Stroke="{DynamicResource AccentInkBrush}"
                                               StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                               Stretch="Uniform" Margin="11" />
                                     </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding EndpointName}" Style="{StaticResource CardTitle}" />
-                                        <TextBlock Text="{Binding StateLabel}" Style="{StaticResource BodyMuted}" Margin="0,2,0,0" />
-                                    </StackPanel>
-
-                                    <ToggleButton DockPanel.Dock="Right"
+                                    <ToggleButton AutomationProperties.Name="Mute output" DockPanel.Dock="Right"
                                                   Style="{StaticResource MuteToggle}"
                                                   IsChecked="{Binding IsMuted, Mode=TwoWay}"
                                                   VerticalAlignment="Center" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding EndpointName}" Style="{StaticResource CardTitle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding StateLabel}" Style="{StaticResource BodyMuted}" Margin="0,2,0,0" />
+                                    </StackPanel>
                                 </DockPanel>
 
                                 <!-- Live Signal Level Meter -->
@@ -67,66 +102,7 @@
                                                          Loaded="OnOutputMeterLoaded" />
                                 </Grid>
 
-                                <!-- Dual Animated Sliders -->
-                                <Grid Grid.Row="2">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="26" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <!-- Volume -->
-                                    <StackPanel Grid.Column="0">
-                                        <DockPanel LastChildFill="False" Margin="0,0,0,4">
-                                            <TextBlock Text="Volume" Style="{StaticResource BodyMuted}" FontWeight="SemiBold" />
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                <TextBlock Style="{StaticResource MetricValue}"
-                                                           anim:DeviceAnimations.AnimatedNumber="{Binding VolumePercent}"
-                                                           anim:DeviceAnimations.AnimatedNumberFormat="0'%'"
-                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
-                                                <Button Content="Reset"
-                                                        Style="{StaticResource IconResetButton}"
-                                                        IsEnabled="{Binding IsRunning}"
-                                                        Tag="{Binding}"
-                                                        Click="OnResetVolumeClicked" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                        <controls:AnimatedSlider x:Name="VolumeSlider"
-                                                                 Minimum="0"
-                                                                 Maximum="100"
-                                                                 ValueFormat="0"
-                                                                 ValueSuffix="%"
-                                                                 DefaultResetValue="100"
-                                                                 Value="{Binding VolumePercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                 IsEnabled="{Binding IsRunning}" />
-                                    </StackPanel>
-
-                                    <!-- Manual Delay Offset -->
-                                    <StackPanel Grid.Column="2">
-                                        <DockPanel LastChildFill="False" Margin="0,0,0,4">
-                                            <TextBlock Text="Delay offset" Style="{StaticResource BodyMuted}" FontWeight="SemiBold" />
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                <TextBlock Style="{StaticResource MetricValue}"
-                                                           anim:DeviceAnimations.AnimatedNumber="{Binding DelayMilliseconds}"
-                                                           anim:DeviceAnimations.AnimatedNumberFormat="0' ms'"
-                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
-                                                <Button Content="Reset"
-                                                        Style="{StaticResource IconResetButton}"
-                                                        Tag="{Binding}"
-                                                        Click="OnResetDelayClicked" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                        <controls:AnimatedSlider x:Name="DelaySlider"
-                                                                 Minimum="0"
-                                                                 Maximum="5000"
-                                                                 SmallChange="10"
-                                                                 LargeChange="100"
-                                                                 ValueFormat="0"
-                                                                 ValueSuffix=" ms"
-                                                                 DefaultResetValue="0"
-                                                                 Value="{Binding DelayMilliseconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    </StackPanel>
-                                </Grid>
+                                <controls:OutputControls Grid.Row="2"/>
                             </Grid>
                         </Border>
                     </DataTemplate>
@@ -138,7 +114,7 @@
                     Visibility="{Binding HasNoOutputs, Converter={StaticResource BoolToVisibility}}">
                 <DockPanel LastChildFill="False">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="No active outputs to tune" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="System routing is off" Style="{StaticResource CardTitle}" />
                         <TextBlock Text="Start routing with at least one selected output to adjust per-device volume, mute, and delay."
                                    Style="{StaticResource BodyMuted}" Margin="0,4,0,0" />
                     </StackPanel>

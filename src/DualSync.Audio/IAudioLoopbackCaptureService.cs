@@ -10,6 +10,9 @@ public enum AudioCaptureState
 
 public interface IAudioLoopbackCaptureService
 {
+    Task<IAudioLoopbackCaptureSession> StartEndpointAsync(string endpointId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Explicit loopback capture is unavailable.");
+
     Task<IAudioLoopbackCaptureSession> StartDefaultEndpointAsync(
         CancellationToken cancellationToken = default);
 }

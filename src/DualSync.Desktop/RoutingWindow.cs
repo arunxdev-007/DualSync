@@ -76,7 +76,7 @@ internal sealed class RoutingWindow : Window
         Content = columns;
         AddFeedback(_toggle);
         AddFeedback(_refresh);
-        Opened += (_, _) => Reveal(content, 14);
+        Opened += (_, _) => Reveal(content, 8);
 
         Opened += async (_, _) => await RunAsync(RefreshAsync);
         _refresh.Click += async (_, _) => await RunAsync(RefreshAsync);
@@ -114,8 +114,8 @@ internal sealed class RoutingWindow : Window
         var shift = new TranslateTransform(0, distance);
         item.RenderTransform = shift;
         item.Opacity = 0;
-        item.Transitions = [Ease(OpacityProperty, 210)];
-        shift.Transitions = [Ease(TranslateTransform.YProperty, 290)];
+        item.Transitions = [Ease(OpacityProperty, 160)];
+        shift.Transitions = [Ease(TranslateTransform.YProperty, 200)];
         Dispatcher.UIThread.Post(() =>
         {
             item.Opacity = 1;
@@ -128,14 +128,14 @@ internal sealed class RoutingWindow : Window
         if (!MotionEnabled) return;
         var scale = new ScaleTransform(1, 1)
         {
-            Transitions = [Ease(ScaleTransform.ScaleXProperty, 135), Ease(ScaleTransform.ScaleYProperty, 135)]
+            Transitions = [Ease(ScaleTransform.ScaleXProperty, 100), Ease(ScaleTransform.ScaleYProperty, 100)]
         };
         item.RenderTransform = scale;
         item.PropertyChanged += (_, change) =>
         {
             if (change.Property == Button.IsPressedProperty || change.Property == IsPointerOverProperty ||
                 change.Property == IsEnabledProperty)
-                scale.ScaleX = scale.ScaleY = !item.IsEnabled ? 1 : item.IsPressed ? 0.965 : item.IsPointerOver ? 1.015 : 1;
+                scale.ScaleX = scale.ScaleY = !item.IsEnabled ? 1 : item.IsPressed ? 0.98 : item.IsPointerOver ? 1.005 : 1;
         };
     }
 
@@ -181,6 +181,7 @@ internal sealed class RoutingWindow : Window
 
     private async Task RefreshAsync()
     {
+        var known = _outputs.Children.OfType<CheckBox>().Select(c => c.Tag).ToHashSet();
         var previous = Selected();
         _primary.Text = "Checking system output…";
         _primaryId = null;
@@ -208,6 +209,7 @@ internal sealed class RoutingWindow : Window
                 UpdateCount();
             };
             _outputs.Children.Add(item);
+            if (!known.Contains(item.Tag) && item.Content is TextBlock name) Reveal(name, 6);
         }
         if (_outputs.Children.Count == 0)
             _outputs.Children.Add(Label("Connect another output and click Refresh.", 15, Muted));
@@ -235,8 +237,10 @@ internal sealed class RoutingWindow : Window
             return;
         }
         _status.Text = "Connecting…";
+        Reveal(_status, 4);
         _audio = await NativeAudio.StartAsync(_primaryId!, Selected(), _lifetime);
         _monitor.Start();
+        Reveal(_status, 4);
         _status.Text = $"Routing to {Selected().Length + 1} devices";
     }
 

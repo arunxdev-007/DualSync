@@ -39,9 +39,12 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
         _logger = logger;
     }
 
+    private volatile AudioOutputSettings _speakerSettings = new();
+
     public AudioOutputSettings GetOutputSettings(string endpointId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
+        if (string.Equals(endpointId, _route?.Speakers, StringComparison.OrdinalIgnoreCase)) return _speakerSettings;
         return _outputSettings.TryGetValue(endpointId, out var settings)
             ? settings
             : new AudioOutputSettings();
@@ -51,11 +54,36 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
         ArgumentNullException.ThrowIfNull(settings);
-        _outputSettings[endpointId] = settings;
+        if (string.Equals(endpointId, _route?.Speakers, StringComparison.OrdinalIgnoreCase))
+        {
+            _speakerSettings = settings;
+        }
+        else
+        {
+            _outputSettings[endpointId] = settings;
+        }
         _engine.UpdateOutputSettings(endpointId, settings);
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken = default)
+    private sealed record VirtualRoute(string Source, string Speakers);
+    private volatile VirtualRoute? _route;
+    public string? VirtualSourceId => _route?.Source;
+
+    public Task StartAsync(CancellationToken cancellationToken = default) =>
+        StartCoreAsync(null, 0, cancellationToken);
+
+    public Task StartVirtualAsync(string sourceId, string speakerId, int delayMs, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(speakerId);
+        if (string.Equals(sourceId, speakerId, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("The virtual input cannot also be an output.", nameof(sourceId));
+        }
+        return StartCoreAsync(new VirtualRoute(sourceId, speakerId), delayMs, cancellationToken);
+    }
+
+    private async Task StartCoreAsync(VirtualRoute? route, int delayMs, CancellationToken cancellationToken)
     {
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -65,7 +93,26 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
                 return;
             }
 
-            await _engine.StartAsync(cancellationToken).ConfigureAwait(false);
+            _route = route;
+            if (route == null)
+            {
+                await _engine.StartAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var endpoints = await _audioDevices.EnumerateRenderEndpointsAsync(cancellationToken).ConfigureAwait(false);
+                if (!endpoints.Any(e => e.IsDefault && e.State == AudioEndpointState.Active &&
+                    string.Equals(e.Id, route.Speakers, StringComparison.OrdinalIgnoreCase)) ||
+                    !endpoints.Any(e => !e.IsDefault && e.State == AudioEndpointState.Active &&
+                    string.Equals(e.Id, route.Source, StringComparison.OrdinalIgnoreCase)) ||
+                    _selection.SelectedEndpointIds.Contains(route.Source, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("Refresh devices and select physical outputs only.");
+                }
+
+                _speakerSettings = new AudioOutputSettings(delayOffset: TimeSpan.FromMilliseconds(delayMs));
+                await _engine.StartFromEndpointAsync(route.Source, cancellationToken).ConfigureAwait(false);
+            }
             _monitorCancellation = new CancellationTokenSource();
             Interlocked.Exchange(ref _active, 1);
             _selection.SelectionChanged += OnSelectionChanged;
@@ -73,7 +120,17 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
             _monitorTask = Task.Run(
                 () => MonitorEndpointsAsync(_monitorCancellation.Token),
                 CancellationToken.None);
-            await ReconcileSafelyAsync(_monitorCancellation.Token).ConfigureAwait(false);
+            if (route == null)
+            {
+                await ReconcileSafelyAsync(_monitorCancellation.Token).ConfigureAwait(false);
+                return;
+            }
+            await ReconcileAsync(_monitorCancellation.Token).ConfigureAwait(false);
+            if (route != null && (!_engine.Outputs.Any(o => string.Equals(o.EndpointId, route.Speakers,
+                StringComparison.OrdinalIgnoreCase)) || _engine.Outputs.Count < 2))
+            {
+                throw new InvalidOperationException("Both speakers and a selected output must be connected.");
+            }
         }
         catch
         {
@@ -91,6 +148,7 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
                 _monitorTask = null;
             }
 
+            _route = null;
             await _engine.StopAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
@@ -134,6 +192,7 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
         }
         finally
         {
+            _route = null;
             _lifecycleGate.Release();
         }
     }
@@ -195,13 +254,19 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
             var endpoints = await _audioDevices.EnumerateRenderEndpointsAsync(cancellationToken)
                 .ConfigureAwait(false);
             var current = endpoints.SingleOrDefault(item => item.IsDefault && item.State == AudioEndpointState.Active);
-            if (!string.Equals(current?.Id, _engine.CaptureEndpointId, StringComparison.OrdinalIgnoreCase))
+            var route = _route;
+            if (route == null && !string.Equals(current?.Id, _engine.CaptureEndpointId, StringComparison.OrdinalIgnoreCase))
             {
                 await _engine.CheckDefaultAsync(generation, current?.Id, cancellationToken).ConfigureAwait(false);
                 endpoints = await _audioDevices.EnumerateRenderEndpointsAsync(cancellationToken).ConfigureAwait(false);
             }
 
             var requestedIds = _selection.SelectedEndpointIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (route != null)
+            {
+                requestedIds.Remove(route.Source);
+                requestedIds.Add(route.Speakers);
+            }
             var endpointMap = endpoints.ToDictionary(endpoint => endpoint.Id, StringComparer.OrdinalIgnoreCase);
             var outputIds = _engine.Outputs.Select(output => output.EndpointId).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -210,7 +275,7 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
                 if (!requestedIds.Contains(outputId) ||
                     !endpointMap.TryGetValue(outputId, out var endpoint) ||
                     endpoint.State != AudioEndpointState.Active ||
-                    endpoint.IsDefault)
+                    (route == null && endpoint.IsDefault))
                 {
                     await _engine.RemoveOutputAsync(outputId, cancellationToken).ConfigureAwait(false);
                 }
@@ -221,7 +286,7 @@ public sealed partial class AudioRoutingCoordinator : IAsyncDisposable
                 if (outputIds.Contains(endpointId) ||
                     !endpointMap.TryGetValue(endpointId, out var endpoint) ||
                     endpoint.State != AudioEndpointState.Active ||
-                    endpoint.IsDefault)
+                    (route == null && endpoint.IsDefault))
                 {
                     continue;
                 }

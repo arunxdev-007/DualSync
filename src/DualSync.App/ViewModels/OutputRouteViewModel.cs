@@ -8,15 +8,18 @@ namespace DualSync.App.ViewModels;
 public sealed class OutputRouteViewModel : ObservableObject
 {
     private const double NominalBufferCapacityFrames = 24_000.0;
-    private readonly AudioRoutingCoordinator _coordinator;
+    private readonly Action<string, AudioOutputSettings> _apply;
     private AudioOutputStatus _status;
     private bool _applyingStatus;
     private bool _isBluetooth;
 
     public OutputRouteViewModel(AudioOutputStatus status, AudioRoutingCoordinator coordinator, bool isBluetooth = false)
+        : this(status, (id, settings) => coordinator.SetOutputSettings(id, settings), isBluetooth) { }
+
+    internal OutputRouteViewModel(AudioOutputStatus status, Action<string, AudioOutputSettings> apply, bool isBluetooth = false)
     {
         _status = status;
-        _coordinator = coordinator;
+        _apply = apply;
         _isBluetooth = isBluetooth;
         ResetVolumeCommand = new RelayCommand(_ => VolumePercent = 100);
         ResetDelayCommand = new RelayCommand(_ => DelayMilliseconds = 0);
@@ -135,7 +138,7 @@ public sealed class OutputRouteViewModel : ObservableObject
             return;
         }
 
-        _coordinator.SetOutputSettings(EndpointId, settings);
+        _apply(EndpointId, settings);
         _status = _status with { Settings = settings };
         OnPropertyChanged(nameof(VolumePercent));
         OnPropertyChanged(nameof(VolumeText));

@@ -82,12 +82,12 @@ public sealed class AnimatedSlider : Slider
         // Commit the audio setting once. Only the thumb travels back to the new position.
         var old = Value;
         SetCurrentValue(ValueProperty, clamped);
-        if (_track?.Thumb is not { } thumb || Maximum <= Minimum || MotionSettings.IsReducedMotion) return;
+        if (_track?.Thumb is not { } thumb || Maximum <= Minimum || !MotionSettings.CanAnimate) return;
         var offset = DeviceAnimations.EnsureTranslateTransform(thumb);
         var distance = Math.Max(0, _track.ActualWidth - thumb.ActualWidth);
         var delta = distance * (old - Value) / (Maximum - Minimum) * (IsDirectionReversed ? -1 : 1);
         offset.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(offset.X + delta, 0, TimeSpan.FromMilliseconds(280))
+            new DoubleAnimation(offset.X + delta, 0, TimeSpan.FromMilliseconds(MotionSettings.Reset))
             {
                 EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut },
                 FillBehavior = FillBehavior.Stop

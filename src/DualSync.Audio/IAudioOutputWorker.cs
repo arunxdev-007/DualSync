@@ -44,6 +44,10 @@ public interface IAudioOutputWorker : IAsyncDisposable
 
 public interface IAudioOutputWorkerFactory
 {
+    Task<IAudioOutputWorker> StartForCaptureAsync(string captureId, string endpointId,
+        AudioFormat inputFormat, AudioOutputSettings settings, CancellationToken cancellationToken) =>
+        StartAsync(endpointId, inputFormat, settings, cancellationToken);
+
     Task<IAudioOutputWorker> StartAsync(
         string endpointId,
         AudioFormat inputFormat,

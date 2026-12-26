@@ -10,6 +10,21 @@ Play system audio on multiple outputs. Choose your usual output in system settin
 
 Windows includes volume, mute, manual delay, profiles, diagnostics, and background routing. The two preview apps support selecting devices, refresh, start and stop. Minimize the window to keep a preview session running. Closing it ends the session. All audio that follows your system output can be heard on the selected devices, including calls.
 
+## Synchronized Windows playback for individual apps
+
+Use **Sync → Start virtual routing** when you need to delay the Windows speakers to match wireless headphones. Ordinary **Start routing** copies the existing Windows output and cannot delay that original sound.
+
+1. Keep your physical speakers as the Windows default. Use a separate, active virtual playback endpoint. DualSync recognizes Nahimic VAD and VB-Audio CABLE Input. Check the exact name shown under **Live app audio**. Leave Windows listening and other monitoring features off to avoid a second copy.
+2. In **Devices**, select the physical headphones, then **Apply selection**. Leave the virtual endpoint unchecked.
+3. Open **Sync**, set **Windows output delay**, and choose **Start virtual routing**. Use **Test play** to listen on both outputs. The test sends three tones into the virtual device.
+4. Open **Volume mixer** and change only the desired app's output to the virtual device shown in DualSync. If the app is missing, play and pause audio in it first. The Windows default stays on the speakers.
+5. Use the individual delay controls while listening. Increase speaker delay if the buds are late and reduce it if the speakers are late. During a live check with Realtek speakers and OnePlus Nord Buds 3r, 110 ms on Realtek and 0 ms on OnePlus sounded aligned. Bluetooth timing varies. The initial offset is manual. During virtual routing, DualSync smooths each queue’s timing error and adjusts playback speed by up to 0.1% to compensate for sustained drift. It cannot measure Bluetooth transmission or acoustic arrival time.
+6. Keep the route running. **Run in background** keeps playback active when the window closes. After exiting DualSync, reselect the outputs and reapply your delay when starting a new session. To hear the app without DualSync, set that app's Windows output back to **Default**.
+
+**Volume when upgrading:** Lower both devices before starting the updated virtual route. On supported 48 kHz float 5.1 and 7.1 virtual inputs, DualSync now preserves the level of front stereo channels. Earlier Windows stereo conversion could make the same audio substantially quieter. The app does not change Windows master volume.
+
+The virtual source is pinned to its endpoint ID during recovery. A replacement with a different ID requires a new route. Diagnostics count samples skipped when shortening a delay as dropped frames. At 48 kHz, reducing the delay by 40 ms can discard 1,920 queued frames once.
+
 ## Linux and macOS quick start
 
 Install the .NET SDK specified in [global.json](global.json). On Ubuntu install `build-essential pkg-config libpulse-dev libjson-c-dev` and use an active PulseAudio or PipeWire Pulse session. On macOS install Xcode Command Line Tools. Build on the target system so the correct native helper is included.
@@ -28,17 +43,19 @@ The [GitHub workflow](.github/workflows/build.yml) builds self-contained preview
 
 **Phase 1 remains OPEN.** A previous build passed 67 distinct tests across regular and opt-in runs, including recovery with OnePlus Nord Buds 3r as primary and Realtek speakers as the extra output. Physical loss of the extra output alone and changed-ID reconnection remain unverified. Repeat the live routing checks after changes to the application.
 
-The delay slider is a manual queue offset. It is not a measured latency value; device clock drift, Bluetooth buffering, and acoustic arrival time are not measured or corrected. Two endpoint profiles of one headset are still one physical device.
+The delay slider specifies a manual queue offset. Automatic queue drift correction applies only to virtual routing. Two endpoint profiles of one headset are still one physical device.
 
 ## Windows background playback and appearance
 
-Select additional devices under **Devices**, apply the selection, then choose **Start routing** on Overview. Enable **Settings → Run in background** to keep that routing session alive when you close the window. Launch DualSync again or double-click its notification area icon to return to the same window. Use **Stop routing** to end playback on the extra devices, or choose **Exit** from the tray to quit. Any system audio, including calls, can play on the selected outputs while the window is hidden.
+On **Overview**, select available outputs below the signal map, choose **Apply selection**, then **Start routing**. Use **Devices** to manage an active selection. Enable **Settings → Run in background** to keep that routing session alive when you close the window. Launch DualSync again or double-click its notification area icon to return to the same window. Use **Stop routing** to end playback on the extra devices, or choose **Exit** from the tray to quit. Any system audio, including calls, can play on the selected outputs while the window is hidden.
 
 Background mode lasts for the current Windows session. **Start with Windows** launches the app at sign-in. It does not automatically start a new audio route.
 
 Choose an accent in **Settings → Appearance**. The selected color is saved locally. **Reduce motion** makes the change immediate.
 
-Each Windows section has its own entrance. Switch sections with the sidebar or Ctrl+1 through Ctrl+6. Rapid navigation interrupts the previous animation. Slider resets commit the target once while the thumb animates. Windows accessibility settings take precedence over the app's motion preference. For the Linux and macOS previews set `DUALSYNC_REDUCE_MOTION=1` before launch to disable custom feedback.
+On Windows, open **Overview** to see the default device and additional outputs. Select a device to open its controls, or use **Back** or **Esc** to return. The pulses illustrate input activity on enabled routes. They do not measure playback, delay or synchronization at the speakers.
+
+Switch Windows sections with the left sidebar or Ctrl+1 through Ctrl+6. Rapid navigation interrupts the previous animation. Slider resets commit the target once while the thumb animates. Windows accessibility settings take precedence over the app's motion preference. For the Linux and macOS previews set `DUALSYNC_REDUCE_MOTION=1` before launch to disable custom feedback.
 
 ## Build on Windows
 

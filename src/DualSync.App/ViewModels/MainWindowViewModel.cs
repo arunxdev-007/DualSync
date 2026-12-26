@@ -4,6 +4,7 @@ using DualSync.App.Animations;
 using DualSync.App.Controls;
 using DualSync.Audio;
 using DualSync.Core;
+using DualSync.Platform.Windows;
 
 namespace DualSync.App.ViewModels;
 
@@ -58,10 +59,11 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 CurrentSection = section;
             }
         });
+        ChooseOutputsCommand = new RelayCommand(_ => CurrentSection = MainSection.Devices);
         RefreshDevicesCommand = new AsyncRelayCommand(() => RefreshDevicesAsync());
         ApplySelectionCommand = new AsyncRelayCommand(ApplySelectionAsync);
         ToggleRoutingCommand = new AsyncRelayCommand(ToggleRoutingAsync, () =>
-            _services.RoutingEngine.State is AudioRoutingState.Stopped or AudioRoutingState.Running or AudioRoutingState.Recovering or AudioRoutingState.Faulted);
+            !_openingRoute && !PlayingPair && _services.RoutingEngine.State is AudioRoutingState.Stopped or AudioRoutingState.Running or AudioRoutingState.Recovering or AudioRoutingState.Faulted);
         CreateProfileCommand = new AsyncRelayCommand(CreateProfileAsync);
         SaveProfileCommand = new AsyncRelayCommand(SaveProfileAsync, () => SelectedProfile is not null);
         LoadProfileCommand = new AsyncRelayCommand(LoadProfileAsync, () => SelectedProfile is not null);
@@ -94,20 +96,45 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool HasNoOutputs => Outputs.Count == 0;
 
-    public string OutputSummary => _services.DeviceSelection.SelectedEndpointIds.Count == 0
-        ? "No additional outputs selected"
-        : IsRouting ? "Waiting for an available output" : "Output selection saved for this session";
+    public string OutputSummary => !HasSelectedEndpoints
+        ? "Add another device" : IsRouting ? "Waiting for a device" : string.Join(", ", Devices
+            .Where(device => _services.DeviceSelection.SelectedEndpointIds.Contains(device.Id, StringComparer.OrdinalIgnoreCase))
+            .Select(device => device.Name)) is { Length: > 0 } names ? names : "Selected device unavailable";
 
-    public string OutputHint => _services.DeviceSelection.SelectedEndpointIds.Count == 0
-        ? "Choose an active device to start a second playback path."
-        : IsRouting ? "Check that your selected device is connected and is not the primary output."
-                    : "Start routing to play audio on the selected devices.";
+    public string OutputHint => !HasSelectedEndpoints
+        ? "Play the same audio on headphones or another speaker."
+        : IsRouting ? "Check the connection or choose another output." : "Selected for playback";
 
     public int OutputCount => Outputs.Count;
+
+    public IReadOnlyDictionary<string, string> DeviceNames { get; private set; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public bool HasDevices => Devices.Count > 0;
 
     public RelayCommand NavigateCommand { get; }
+
+    private void NotifyDashboardAction()
+    {
+        OnPropertyChanged(nameof(ShowTransport));
+        OnPropertyChanged(nameof(DashboardAction));
+        OnPropertyChanged(nameof(DashboardCommand));
+        OnPropertyChanged(nameof(DashboardActionIcon));
+    }
+
+    private RelayCommand ChooseOutputsCommand { get; }
+    private bool NeedsSelection => !HasSelectedEndpoints && IsStopped;
+    public System.Windows.Input.ICommand DashboardCommand => NeedsSelection ? ChooseOutputsCommand : ToggleRoutingCommand;
+    public string DashboardAction => NeedsSelection ? "Choose outputs" : ToggleRoutingText;
+    public System.Windows.Media.Geometry DashboardActionIcon => NeedsSelection ? StatusIcons.Plus :
+        IsRouting || IsRecovering ? StatusIcons.Stop : StatusIcons.Play;
+
+    private int DetailStart => PrimaryDeviceName.EndsWith(')') ? PrimaryDeviceName.IndexOf(" (", StringComparison.Ordinal) : -1;
+    public string SourceTitle => DetailStart > 0 ? PrimaryDeviceName[..DetailStart] : PrimaryDeviceName;
+    public string SourceDetail => DetailStart > 0 ? PrimaryDeviceName[(DetailStart + 2)..^1] :
+        PrimaryIsBluetooth ? "Bluetooth audio" : "System playback";
+    public bool IsHeadphoneOutput => StatusIcons.LooksLikeHeadphones(PrimaryDeviceName);
+    public System.Windows.Media.Geometry PrimaryGlyph => IsHeadphoneOutput ? StatusIcons.Headphones : StatusIcons.Speaker;
 
     public RelayCommand ClearErrorCommand { get; }
 
@@ -138,12 +165,22 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public bool PrimaryIsBluetooth
     {
         get => _primaryIsBluetooth;
-        private set => SetProperty(ref _primaryIsBluetooth, value);
+        private set
+        {
+            if (SetProperty(ref _primaryIsBluetooth, value)) OnPropertyChanged(nameof(SourceDetail));
+        }
     }
 
     public int SelectedEndpointCount => _services.DeviceSelection.SelectedEndpointIds.Count;
 
     public bool HasSelectedEndpoints => SelectedEndpointCount > 0;
+
+    public bool NoAvailableOutputs => !Devices.Any(d => d.IsSelectable);
+
+    public bool ShowTransport => !HasPendingChanges || !IsStopped;
+
+    public bool HasPendingChanges => Devices.Any(d => d.IsSelectable &&
+        d.IsSelected != _services.DeviceSelection.SelectedEndpointIds.Contains(d.Id, StringComparer.OrdinalIgnoreCase));
 
     public int PendingOutputCount => Devices.Count(device => device.IsSelectable && device.IsSelected);
 
@@ -312,6 +349,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _currentSection, value))
             {
+                StopPair();
                 OnPropertyChanged(nameof(SectionTitle));
             }
         }
@@ -337,7 +375,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         AudioRoutingState.Starting => "Starting audio",
         AudioRoutingState.Stopping => "Stopping audio",
         AudioRoutingState.Faulted => "Audio needs attention",
-        _ => "Audio is stopped"
+        _ => "Routing off"
     };
 
     public string ToggleRoutingText => RoutingState switch
@@ -355,7 +393,14 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public string PrimaryDeviceName
     {
         get => _primaryDeviceName;
-        private set => SetProperty(ref _primaryDeviceName, value);
+        private set
+        {
+            if (!SetProperty(ref _primaryDeviceName, value)) return;
+            OnPropertyChanged(nameof(SourceTitle));
+            OnPropertyChanged(nameof(SourceDetail));
+            OnPropertyChanged(nameof(IsHeadphoneOutput));
+            OnPropertyChanged(nameof(PrimaryGlyph));
+        }
     }
 
     public string CaptureFormatText => _services.RoutingEngine.CaptureFormat is { } format
@@ -511,13 +556,26 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             OnPropertyChanged(nameof(PendingOutputCount));
+            OnPropertyChanged(nameof(HasPendingChanges));
+            OnPropertyChanged(nameof(ShowTransport));
+            OnPropertyChanged(nameof(NoAvailableOutputs));
+            DeviceNames = Devices.ToDictionary(device => device.Id, device => device.Name, StringComparer.OrdinalIgnoreCase);
+            OnPropertyChanged(nameof(DeviceNames));
+            OnPropertyChanged(nameof(VirtualInstructions));
+            OnPropertyChanged(nameof(CanStartVirtual));
             OnPropertyChanged(nameof(HasDevices));
             OnPropertyChanged(nameof(SelectedEndpointCount));
             OnPropertyChanged(nameof(HasSelectedEndpoints));
+            NotifyDashboardAction();
             var defaultEndpoint = endpoints.FirstOrDefault(endpoint => endpoint.IsDefault);
             PrimaryDeviceName = defaultEndpoint?.Name ?? "No default output";
             PrimaryIsBluetooth = defaultEndpoint?.Transport == AudioEndpointTransport.Bluetooth;
             LastUpdatedText = $"Updated {DateTime.Now:t}";
+            if (PlayingPair && (!string.Equals(defaultEndpoint?.Id, _pairPrimary, StringComparison.OrdinalIgnoreCase) ||
+                (_pairExtra != null && !Devices.Any(d => d.IsSelectable && string.Equals(d.Id, _pairExtra, StringComparison.OrdinalIgnoreCase)))))
+            {
+                StopPair();
+            }
             TopologyUpdated?.Invoke(this, EventArgs.Empty);
         });
     }
@@ -549,6 +607,9 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         if (args.PropertyName is nameof(EndpointItemViewModel.IsSelected) or nameof(EndpointItemViewModel.IsSelectable))
         {
             OnPropertyChanged(nameof(PendingOutputCount));
+            OnPropertyChanged(nameof(HasPendingChanges));
+            OnPropertyChanged(nameof(ShowTransport));
+            OnPropertyChanged(nameof(NoAvailableOutputs));
         }
     }
 
@@ -643,6 +704,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public async Task FlushAsync()
     {
+        StopPair();
+        await _pairTask.ConfigureAwait(true);
         Task saveTask;
         lock (_settingsSaveGate)
         {
@@ -652,11 +715,152 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         await saveTask;
     }
 
+    private EndpointItemViewModel? VirtualDevice => Devices.FirstOrDefault(d => d.IsSelectable &&
+        (d.Name.Contains("Nahimic VAD", StringComparison.OrdinalIgnoreCase) ||
+         d.Name.Contains("CABLE Input (VB-Audio", StringComparison.OrdinalIgnoreCase)));
+
+    public string VirtualInstructions => _services.RoutingCoordinator.VirtualSourceId is { } source
+        ? $"Live input · {DeviceNames.GetValueOrDefault(source, "Virtual device unavailable")}. Choose this output for your app in Windows Volume mixer. Keep your system default unchanged."
+        : VirtualDevice is { } device
+            ? $"Send your app to {device.Name} in Windows Volume mixer. Select only your physical extra outputs in Devices. The Windows output delay below applies at start."
+            : "Enable Nahimic VAD or VB-CABLE in Windows to route individual apps.";
+
+    private bool _openingRoute;
+    public bool CanStartVirtual => !_openingRoute && IsStopped && !PlayingPair && VirtualDevice != null;
+    public string LiveTestHint => _services.RoutingCoordinator.VirtualSourceId == null
+        ? "Test the current Windows route. Stop routing for local files or virtual input."
+        : "Automatic drift correction is on. Set the initial delay on the faster device, then use Test play to compare.";
+
+    public async Task StartVirtualAsync()
+    {
+        if (!CanStartVirtual || VirtualDevice is not { } input) return;
+        var primary = Devices.FirstOrDefault(d => d.IsDefault);
+        if (primary == null || !HasSelectedEndpoints || HasPendingChanges ||
+            !Devices.Any(d => d.IsSelected && d.IsSelectable && d != input))
+        {
+            PairMessage = "Choose a connected physical output in Devices and apply the selection first.";
+            return;
+        }
+        try
+        {
+            _openingRoute = true;
+            NotifyPairState();
+            PairMessage = "Starting virtual input…";
+            await _services.RoutingCoordinator.StartVirtualAsync(input.Id, primary.Id, SpeakerDelay);
+            PairMessage = $"Listening to {input.Name}. Test play checks this route.";
+        }
+        catch (Exception error)
+        {
+            PairMessage = $"Could not start virtual input. {error.Message}";
+        }
+        finally
+        {
+            _openingRoute = false;
+            NotifyPairState();
+        }
+        RefreshRoutingState();
+    }
+
+    private string? _pairPrimary;
+    private string? _pairExtra;
+    private CancellationTokenSource? _pairCancellation;
+    private Task _pairTask = Task.CompletedTask;
+    private string _pairMessage = "Select one extra output in Devices. Pause other audio before testing.";
+    private int _speakerDelay = 150;
+
+    public int SpeakerDelay
+    {
+        get => _speakerDelay;
+        set => SetProperty(ref _speakerDelay, value);
+    }
+
+    public string PairMessage
+    {
+        get => _pairMessage;
+        private set => SetProperty(ref _pairMessage, value);
+    }
+
+    public bool PlayingPair => _pairCancellation != null;
+    public bool CanPlayPair => !_openingRoute && !PlayingPair && (IsStopped || IsRouting);
+
+    public void StopPair() => _pairCancellation?.Cancel();
+
+    public async Task PlayPairAsync(string? path)
+    {
+        if (!CanPlayPair) return;
+        var live = IsRouting;
+        var primary = Devices.FirstOrDefault(d => d.IsDefault);
+        var selected = _services.DeviceSelection.SelectedEndpointIds;
+        var extra = Devices.FirstOrDefault(d => d.IsSelectable && selected.Contains(d.Id, StringComparer.OrdinalIgnoreCase));
+        if (primary == null || (!live && (selected.Count != 1 || extra == null || HasPendingChanges)))
+        {
+            PairMessage = "Select one connected extra output and apply the selection in Devices.";
+            return;
+        }
+        if (live && (path != null || !Outputs.Any(o => o.EffectiveGain > 0)))
+        {
+            PairMessage = "Check that an extra output is running and unmuted.";
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        _pairPrimary = primary.Id;
+        _pairExtra = live ? null : extra!.Id;
+        _pairCancellation = cancellation;
+        NotifyPairState();
+        try
+        {
+            PairMessage = live ? "Testing the live Windows route…" :
+                $"Playing {System.IO.Path.GetFileName(path) ?? "test tones"} on {primary.Name} and {extra!.Name}";
+            _pairTask = RunPairAsync(primary.Id, live ? null : extra!.Id, path, cancellation.Token);
+            await _pairTask;
+        }
+        finally
+        {
+            _pairCancellation = null;
+            NotifyPairState();
+        }
+    }
+
+    private async Task RunPairAsync(string primary, string? extra, string? path, CancellationToken token)
+    {
+        try
+        {
+            if (extra == null && _services.RoutingCoordinator.VirtualSourceId is { } source)
+            {
+                await PairedPlayback.TestVirtualSourceAsync(source, token);
+            }
+            else
+            {
+                await PairedPlayback.PlayAsync(primary, extra, extra == null ? 0 : SpeakerDelay, path, token);
+            }
+            PairMessage = extra == null ? "Live test finished." : "Playback finished. Adjust the delay and replay to compare.";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            PairMessage = "Playback stopped.";
+        }
+        catch (Exception ex)
+        {
+            PairMessage = $"Playback failed. {ex.Message}";
+        }
+    }
+
+    private void NotifyPairState()
+    {
+        OnPropertyChanged(nameof(PlayingPair));
+        OnPropertyChanged(nameof(CanPlayPair));
+        OnPropertyChanged(nameof(CanStartVirtual));
+        ToggleRoutingCommand.NotifyCanExecuteChanged();
+    }
+
     public async Task ToggleRoutingAsync()
     {
+        if (PlayingPair) return;
         if (_services.RoutingEngine.State is AudioRoutingState.Running or AudioRoutingState.Recovering)
         {
             await _services.RoutingCoordinator.StopAsync();
+            PairMessage = "Routing stopped.";
         }
         else
         {
@@ -685,6 +889,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         {
             device.PropertyChanged -= OnDeviceSelectionEdited;
         }
+        StopPair();
         _statusTimer.Stop();
         _services.AudioDevices.EndpointChanged -= OnEndpointChanged;
         _services.RoutingEngine.StateChanged -= OnRoutingStateChanged;
@@ -710,6 +915,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         var currentState = RoutingState;
         if (currentState != _lastNotifiedRoutingState)
         {
+            StopPair();
             var previous = _lastNotifiedRoutingState;
             _lastNotifiedRoutingState = currentState;
             if (previous == AudioRoutingState.Recovering && currentState == AudioRoutingState.Running)
@@ -718,7 +924,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             }
             else if (previous != AudioRoutingState.Running && currentState == AudioRoutingState.Running)
             {
-                RaiseNotification("Capture active", "Listening to your Windows default output.", ToastSeverity.Success);
+                RaiseNotification("Capture active", _services.RoutingCoordinator.VirtualSourceId == null ? "Listening to your Windows default output." : "Listening to the virtual input.", ToastSeverity.Success);
             }
             else if (currentState == AudioRoutingState.Recovering)
             {
@@ -733,7 +939,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RoutingState));
         OnPropertyChanged(nameof(RoutingStateText));
         OnPropertyChanged(nameof(ToggleRoutingText));
+        NotifyDashboardAction();
+        OnPropertyChanged(nameof(VirtualInstructions));
+        OnPropertyChanged(nameof(LiveTestHint));
         OnPropertyChanged(nameof(IsRouting));
+        OnPropertyChanged(nameof(CanPlayPair));
+        OnPropertyChanged(nameof(CanStartVirtual));
         OnPropertyChanged(nameof(IsRecovering));
         OnPropertyChanged(nameof(IsStarting));
         OnPropertyChanged(nameof(IsStopping));

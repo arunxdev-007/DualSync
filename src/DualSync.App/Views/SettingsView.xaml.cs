@@ -34,23 +34,6 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         if (sender is System.Windows.Controls.Button { Tag: string tag } swatch &&
             Enum.TryParse<DualSyncAccentTheme>(tag, out var theme))
         {
-            if (swatch.Content is StackPanel panel && panel.Children[0] is FrameworkElement dot)
-            {
-                var scale = DeviceAnimations.EnsureScaleTransform(dot);
-                dot.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
-                if (!MotionSettings.IsReducedMotion)
-                {
-                    var pop = new System.Windows.Media.Animation.DoubleAnimation(0.58, 1, TimeSpan.FromMilliseconds(330))
-                    {
-                        EasingFunction = new System.Windows.Media.Animation.BackEase
-                        {
-                            EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut, Amplitude = 0.42
-                        }
-                    };
-                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, pop);
-                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, pop);
-                }
-            }
             if (DataContext is MainWindowViewModel vm)
             {
                 vm.AccentTheme = theme;
@@ -77,7 +60,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         {
             MarkerPosition.SetValue(axis, to);
             MarkerPosition.BeginAnimation(axis, animate && !MotionSettings.IsReducedMotion
-                ? new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(310))
+                ? new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(MotionSettings.Accent))
                     { EasingFunction = ease, FillBehavior = FillBehavior.Stop }
                 : null);
         }

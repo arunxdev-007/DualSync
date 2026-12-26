@@ -129,18 +129,11 @@ public static class ThemeManager
         }
 
         var duration = animate && !MotionSettings.IsReducedMotion
-            ? TimeSpan.FromMilliseconds(220)
+            ? TimeSpan.FromMilliseconds(MotionSettings.Accent)
             : TimeSpan.Zero;
 
-        // A low-strength tint keeps neutral surfaces legible while reflecting the selection.
-        Color Surface(int level) => Color.FromRgb(
-            (byte)(level + palette.Primary.R / 22),
-            (byte)(level + palette.Primary.G / 22),
-            (byte)(level + palette.Primary.B / 22));
-        AnimateSolidBrush(resources, "CanvasBackgroundBrush", Surface(13), duration);
-        AnimateSolidBrush(resources, "RailBrush", Surface(19), duration);
-        AnimateSolidBrush(resources, "GlassSurfaceBrush", Surface(24), duration);
-        AnimateSolidBrush(resources, "GlassSurfaceSubtleBrush", Surface(21), duration);
+        var ink = palette.PrimaryLight;
+        AnimateSolidBrush(resources, "AccentInkBrush", ink, duration);
         AnimateSolidBrush(resources, "AccentPrimaryBrush", palette.Primary, duration);
         AnimateSolidBrush(resources, "AccentPrimaryLightBrush", palette.PrimaryLight, duration);
         AnimateSolidBrush(resources, "AccentSecondaryBrush", palette.Secondary, duration);
@@ -150,7 +143,7 @@ public static class ThemeManager
 
         AnimateGradient(resources, "AccentGradientBrush", palette.PrimaryLight, palette.PrimaryLight, duration);
         AnimateGradient(resources, "AccentGradientHorizontalBrush", palette.Primary, palette.SecondaryLight, duration);
-        AnimateGradient(resources, "AccentSoftFillBrush", WithAlpha(palette.Primary, 0x38), WithAlpha(palette.Primary, 0x24), duration);
+        AnimateGradient(resources, "AccentSoftFillBrush", WithAlpha(palette.Primary, 0x21), WithAlpha(palette.Primary, 0x16), duration);
         AnimateGradient(resources, "AccentBorderBrush", WithAlpha(palette.PrimaryLight, 0x90), WithAlpha(palette.SecondaryLight, 0x80), duration);
         AnimateGradient(resources, "AmbientPrimaryGlowBrush", WithAlpha(palette.Primary, 0x2C), WithAlpha(palette.Primary, 0x00), duration);
         AnimateGradient(resources, "AmbientSecondaryGlowBrush", WithAlpha(palette.Secondary, 0x24), WithAlpha(palette.Secondary, 0x00), duration);

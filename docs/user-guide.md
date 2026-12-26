@@ -9,6 +9,14 @@
 
 Windows continues playing normally on the default endpoint. DualSync captures that system mix and opens independent playback streams for the selected additional endpoints. A device can be listed but unavailable to route while disabled, disconnected, becoming the default, or rejected by its driver.
 
+## Signal map and device controls on Windows
+
+The signal map opens by default on **Overview**. Choose **Source view** for the device portrait or **Signal map** to return. Before routing starts, select additional devices below the map and apply your selection. While routing, drag the volume slider on a row for quick adjustments. Use Tab to reach a device and Enter or Space to select it. The Windows default opens device selection. The center opens Diagnostics. The additional output opens its own volume, mute and delay controls while it is running. You can also open the same controls from the output row below the map.
+
+Press **Back** or **Escape** to return. If an output disappears, the controls close instead of switching to another device. A stopped selection leads to Devices. Map pulses represent input activity. Meter readings are estimates and do not confirm sound at the speaker.
+
+Choose **Settings → Reduce motion** for immediate navigation and device transitions. Keyboard shortcuts Ctrl+1 through Ctrl+6 switch desktop sections. macOS and Linux previews have their own smaller routing window and honor `DUALSYNC_REDUCE_MOTION=1`.
+
 ## Delay and audio timing
 
 The delay slider adds a fixed queue offset from 0 to 5000 ms. It is a manual adjustment value, not measured latency. DualSync does not currently measure device clocks, Bluetooth codec buffering, end-to-end latency, or drift. Different Bluetooth devices can remain audibly out of sync even with the slider.

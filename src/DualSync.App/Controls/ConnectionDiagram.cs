@@ -1,16 +1,16 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
-using System.Windows.Input;
+using System.Windows.Automation;
+using Button = System.Windows.Controls.Button;
+using Size = System.Windows.Size;
 using System.Windows.Media;
 using DualSync.App.Animations;
 using DualSync.Audio;
-using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 using FlowDirection = System.Windows.FlowDirection;
 using Pen = System.Windows.Media.Pen;
 using Point = System.Windows.Point;
-using Size = System.Windows.Size;
 
 namespace DualSync.App.Controls;
 
@@ -39,182 +39,147 @@ public sealed class DiagramNodeClickedEventArgs(DiagramNodeKind kind, string? en
     public string? EndpointId { get; } = endpointId;
 }
 
-/// <summary>
-/// DualSync's signature interactive audio topology visualizer.
-/// Displays Windows System Audio -> DualSync Hub -> Primary + Additional Outputs
-/// with self-drawing Bezier paths, real signal packets (zero fake activity in silence),
-/// acoustic arrival ripples, recovery checkmark bursts, and hover spotlighting.
-/// </summary>
-public sealed class ConnectionDiagram : FrameworkElement
+/// <summary>Visualizes the route, using the input peak as an activity hint, never as a latency measurement.</summary>
+public sealed class ConnectionDiagram : System.Windows.Controls.Panel
 {
-    private readonly List<NodeState> _nodeStates = [];
-    private readonly List<HitRegion> _hitRegions = [];
-    private readonly List<SignalPacket> _packets = [];
-    private readonly List<ArrivalRipple> _ripples = [];
+    private const double RevealDuration = 1.04;
+    private const double Silence = 0.006;
+    private readonly Dictionary<string, Button> _targets = new(StringComparer.Ordinal);
+    private readonly Dictionary<(Point, Point), StreamGeometry> _cables = [];
+    private readonly List<Wave> _waves = [];
+    private readonly Dictionary<string, double> _arrivals = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string, double, double, Color, double), FormattedText> _labels = [];
+    private static readonly Typeface Title = new(new System.Windows.Media.FontFamily("Segoe UI Variable Display, Segoe UI"),
+        FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Typeface Caption = new("Segoe UI Variable Text, Segoe UI");
+    private static readonly Color White = Color.FromRgb(241, 243, 247);
+    private static readonly Color Quiet = Color.FromRgb(163, 171, 186);
+    private static readonly Color Red = Color.FromRgb(255, 129, 147);
+    private static readonly Color Amber = Color.FromRgb(246, 192, 102);
+    private static readonly DashStyle Dashes = new([2, 5], 0);
+    private static readonly Geometry WindowsMark = Geometry.Parse("M 2,2 H 11 V 11 H 2 Z M 13,2 H 22 V 11 H 13 Z M 2,13 H 11 V 22 H 2 Z M 13,13 H 22 V 22 H 13 Z");
     private Func<float>? _peakProvider;
     private string _primaryName = "No default output";
     private bool _primaryIsBluetooth;
-    private AudioRoutingState _routingState = AudioRoutingState.Stopped;
+    private AudioRoutingState _routingState;
     private IReadOnlyList<DiagramOutputNode> _outputs = [];
-    private double _smoothedPeak;
-    private double _phase;
-    private double _packetSpawnTimer;
-    private double _hubConnectProgress;
+    private readonly Dictionary<string, double> _nodeY = new(StringComparer.Ordinal);
+    private double _shift = 1;
+    private double _level, _time, _nextPulse, _entrance = RevealDuration, _focus;
     private string? _hoveredNodeId;
     private bool _renderingHooked;
     private long _lastTicks;
-    private Typeface _labelTypeface = new(new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-    private Typeface _subTypeface = new(new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     public ConnectionDiagram()
     {
-        MinHeight = 252;
-        Cursor = System.Windows.Input.Cursors.Arrow;
         ClipToBounds = true;
-        Loaded += (_, _) => EnsureRenderLoop();
-        Unloaded += (_, _) => StopRenderLoop();
-        IsVisibleChanged += (_, _) =>
+        Loaded += (_, _) =>
         {
-            if (IsVisible) EnsureRenderLoop();
-            else StopRenderLoop();
+            MotionSettings.Changed += OnPolicyChanged;
+            ThemeManager.ThemeChanged += OnPolicyChanged;
+            EnsureRenderLoop();
         };
-        MotionSettings.Changed += (_, _) =>
+        Unloaded += (_, _) =>
         {
-            if (MotionSettings.IsWindowActive && IsVisible) EnsureRenderLoop();
-            else StopRenderLoop();
+            MotionSettings.Changed -= OnPolicyChanged;
+            ThemeManager.ThemeChanged -= OnPolicyChanged;
+            StopRenderLoop();
         };
-        ThemeManager.ThemeChanged += (_, _) => InvalidateVisual();
-        MouseMove += OnPointerMove;
-        MouseLeave += (_, _) =>
-        {
-            if (_hoveredNodeId is not null)
-            {
-                _hoveredNodeId = null;
-                Cursor = System.Windows.Input.Cursors.Arrow;
-                InvalidateVisual();
-            }
-        };
-        MouseLeftButtonUp += OnPointerClick;
+        IsVisibleChanged += OnPolicyChangedForVisibility;
+        RefreshTargets();
     }
 
     public event EventHandler<DiagramNodeClickedEventArgs>? NodeClicked;
 
-    public void AttachPeakProvider(Func<float>? provider)
+    private void OnPolicyChangedForVisibility(object sender, DependencyPropertyChangedEventArgs e) =>
+        OnPolicyChanged(sender, EventArgs.Empty);
+
+    private void OnPolicyChanged(object? sender, EventArgs e)
     {
-        _peakProvider = provider;
+        if (!IsVisible || !MotionSettings.IsWindowActive || MotionSettings.IsReducedMotion)
+        {
+            StopRenderLoop();
+            _entrance = RevealDuration;
+            _waves.Clear();
+            _arrivals.Clear();
+            _shift = 1;
+            Cursor = null;
+            _level = 0;
+            _focus = 0;
+            _hoveredNodeId = null;
+        }
+        InvalidateVisual();
         EnsureRenderLoop();
     }
 
-    public void UpdateTopology(
-        AudioRoutingState routingState,
-        string primaryName,
-        bool primaryIsBluetooth,
+    public void AttachPeakProvider(Func<float>? provider) => _peakProvider = provider;
+
+    public void UpdateTopology(AudioRoutingState routingState, string primaryName, bool primaryIsBluetooth,
         IReadOnlyList<DiagramOutputNode> outputs)
     {
-        var previousState = _routingState;
-        _routingState = routingState;
-        _primaryName = string.IsNullOrWhiteSpace(primaryName) ? "No default output" : primaryName;
-        _primaryIsBluetooth = primaryIsBluetooth;
-        _outputs = outputs;
-
-        // Track connection draw progress and recovery checkmark bursts per endpoint.
-        var activeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var output in outputs)
+        ArgumentNullException.ThrowIfNull(outputs);
+        var changed = _routingState != routingState || _primaryName != primaryName;
+        if (changed)
         {
-            activeIds.Add(output.EndpointId);
-            var existing = _nodeStates.FirstOrDefault(n => string.Equals(n.EndpointId, output.EndpointId, StringComparison.OrdinalIgnoreCase));
-            if (existing is null)
+            _level = 0;
+            _waves.Clear();
+            _nextPulse = _time;
+        }
+        if (changed || !_outputs.SequenceEqual(outputs) || primaryIsBluetooth != _primaryIsBluetooth)
+        {
+            if (_outputs.Count != outputs.Count && !MotionSettings.IsReducedMotion && IsVisible)
+                _shift = 0;
+            foreach (var output in outputs)
             {
-                existing = new NodeState(output.EndpointId)
-                {
-                    DrawProgress = output.State == AudioOutputWorkerState.Running ? 0.05 : 0.0,
-                    LastState = output.State
-                };
-                _nodeStates.Add(existing);
+                var previous = _outputs.FirstOrDefault(o => o.EndpointId == output.EndpointId);
+                if (previous is null || previous.State != output.State)
+                    _arrivals[output.EndpointId] = _time;
             }
-            else
-            {
-                if (existing.LastState != AudioOutputWorkerState.Running && output.State == AudioOutputWorkerState.Running)
+            foreach (var old in _outputs)
+                if (!outputs.Any(o => o.EndpointId == old.EndpointId))
                 {
-                    existing.RecoveryBurst = 1.0;
-                    existing.DrawProgress = Math.Min(existing.DrawProgress, 0.25);
+                    _arrivals.Remove(old.EndpointId);
+                    _nodeY.Remove(old.EndpointId);
                 }
-
-                existing.LastState = output.State;
-            }
+            _routingState = routingState;
+            _primaryName = primaryName;
+            _primaryIsBluetooth = primaryIsBluetooth;
+            _outputs = outputs;
+            RefreshTargets();
+            MinHeight = Math.Max(210, 72 * (outputs.Count + 1));
+            InvalidateVisual();
         }
-
-        _nodeStates.RemoveAll(n => !activeIds.Contains(n.EndpointId));
-
-        if (previousState != AudioRoutingState.Running && routingState == AudioRoutingState.Running)
-        {
-            _hubConnectProgress = 0.05;
-        }
-        else if (routingState == AudioRoutingState.Stopped)
-        {
-            _packets.Clear();
-            _ripples.Clear();
-        }
-
-        InvalidateVisual();
+        // Status updates wake the renderer after long periods of silence.
         EnsureRenderLoop();
     }
 
     public void TriggerEntrance()
     {
-        if (MotionSettings.IsReducedMotion)
-        {
-            _hubConnectProgress = 1.0;
-            foreach (var state in _nodeStates)
-            {
-                state.DrawProgress = 1.0;
-            }
-            InvalidateVisual();
-            return;
-        }
-
-        _hubConnectProgress = 0.0;
-        foreach (var state in _nodeStates)
-        {
-            state.DrawProgress = 0.0;
-        }
+        _shift = 1;
+        _entrance = MotionSettings.IsReducedMotion ? RevealDuration : 0;
+        _waves.Clear();
+        _arrivals.Clear();
+        _level = 0;
+        _nextPulse = _time;
+        InvalidateVisual();
         EnsureRenderLoop();
     }
 
-    private bool NeedsAnimation()
+    private double ReadLevel()
     {
-        if (_routingState is AudioRoutingState.Running or AudioRoutingState.Starting or AudioRoutingState.Recovering)
-        {
-            return true;
-        }
-
-        if (_smoothedPeak > 0.002 || _packets.Count > 0 || _ripples.Count > 0)
-        {
-            return true;
-        }
-
-        var targetHub = _routingState == AudioRoutingState.Stopped ? 0.65 : 1.0;
-        if (Math.Abs(_hubConnectProgress - targetHub) > 0.01)
-        {
-            return true;
-        }
-
-        return _nodeStates.Any(n => n.RecoveryBurst > 0.01 || n.DrawProgress < 0.99);
+        if (_routingState != AudioRoutingState.Running) return 0;
+        var value = _peakProvider?.Invoke() ?? 0;
+        return float.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
     }
+
+    private bool Moving => _shift < 1 || _entrance < RevealDuration || _waves.Count > 0 || _level > Silence ||
+        _arrivals.Count > 0 || (_hoveredNodeId is null ? _focus > 0 : _focus < 1) ||
+        _routingState is AudioRoutingState.Starting or AudioRoutingState.Recovering;
 
     private void EnsureRenderLoop()
     {
-        if (_renderingHooked || !IsLoaded || !IsVisible || !MotionSettings.IsWindowActive)
-        {
-            return;
-        }
-
-        if (!NeedsAnimation())
-        {
-            InvalidateVisual();
-            return;
-        }
-
+        if (_renderingHooked || !IsLoaded || !IsVisible || !MotionSettings.IsWindowActive ||
+            MotionSettings.IsReducedMotion || (!Moving && ReadLevel() <= Silence)) return;
         _lastTicks = Stopwatch.GetTimestamp();
         CompositionTarget.Rendering += OnRenderFrame;
         _renderingHooked = true;
@@ -222,700 +187,308 @@ public sealed class ConnectionDiagram : FrameworkElement
 
     private void StopRenderLoop()
     {
-        if (!_renderingHooked)
-        {
-            return;
-        }
-
+        if (!_renderingHooked) return;
         CompositionTarget.Rendering -= OnRenderFrame;
         _renderingHooked = false;
     }
 
     private void OnRenderFrame(object? sender, EventArgs e)
     {
-        if (!IsVisible || !MotionSettings.IsWindowActive)
-        {
-            StopRenderLoop();
-            return;
-        }
-
         var now = Stopwatch.GetTimestamp();
-        var dt = Math.Clamp((now - _lastTicks) / (double)Stopwatch.Frequency, 0.001, 0.08);
+        var dt = Math.Min(0.08, (now - _lastTicks) / (double)Stopwatch.Frequency);
+        if (dt < 1d / 165) return;
         _lastTicks = now;
+        Advance(dt);
+    }
 
-        _phase += dt * 2.2;
+    internal int PulseCount => _waves.Count;
+    internal bool HasFrameSubscription => _renderingHooked;
 
-        var rawPeak = _routingState == AudioRoutingState.Running
-            ? Math.Clamp(_peakProvider?.Invoke() ?? 0f, 0f, 1f)
-            : 0.0;
-        if (rawPeak >= _smoothedPeak)
+    internal void Advance(double dt)
+    {
+        _time += dt;
+        if (_shift < 1) InvalidateArrange();
+        _shift = Math.Min(1, _shift + dt / 0.22);
+        _entrance = Math.Min(RevealDuration, _entrance + dt * 1.65);
+        _focus = Math.Clamp(_focus + (_hoveredNodeId is null ? -7 : 7) * dt, 0, 1);
+        foreach (var entry in _arrivals)
+            if (_time - entry.Value > 0.6) _arrivals.Remove(entry.Key);
+        var peak = ReadLevel();
+        _level += (peak - _level) * (1 - Math.Exp(-dt * (peak > _level ? 32 : 8)));
+        if (peak > Silence && _time >= _nextPulse && _entrance > 0.48)
         {
-            _smoothedPeak += (rawPeak - _smoothedPeak) * Math.Min(1.0, dt * 24.0);
+            _waves.Add(new Wave(_time, Math.Sqrt(peak)));
+            _nextPulse = _time + 0.38 - Math.Sqrt(peak) * 0.19;
         }
-        else
-        {
-            _smoothedPeak *= Math.Exp(-dt * 6.5);
-        }
-        if (_smoothedPeak < 0.002)
-        {
-            _smoothedPeak = 0.0;
-        }
-
-        // Smooth hub connection path draw-in (500 ms feel).
-        var hubTarget = _routingState is AudioRoutingState.Running or AudioRoutingState.Starting or AudioRoutingState.Recovering
-            ? 1.0
-            : 0.65;
-        if (MotionSettings.IsReducedMotion)
-        {
-            _hubConnectProgress = hubTarget;
-        }
-        else
-        {
-            _hubConnectProgress += (hubTarget - _hubConnectProgress) * Math.Min(1.0, dt * 5.0);
-        }
-
-        foreach (var state in _nodeStates)
-        {
-            if (MotionSettings.IsReducedMotion)
-            {
-                state.DrawProgress = 1.0;
-                state.RecoveryBurst = 0.0;
-                continue;
-            }
-
-            state.DrawProgress += (1.0 - state.DrawProgress) * Math.Min(1.0, dt * 5.2);
-            if (state.RecoveryBurst > 0.0)
-            {
-                state.RecoveryBurst = Math.Max(0.0, state.RecoveryBurst - dt * 1.05);
-            }
-        }
-
-        // Spawn genuine audio packets only when routing and real signal > silence threshold.
-        if (_routingState == AudioRoutingState.Running && _smoothedPeak > 0.015 && !MotionSettings.IsReducedMotion)
-        {
-            _packetSpawnTimer += dt;
-            var interval = Math.Clamp(0.28 - _smoothedPeak * 0.14, 0.12, 0.28);
-            if (_packetSpawnTimer >= interval)
-            {
-                _packetSpawnTimer = 0.0;
-                _packets.Add(new SignalPacket("HUB", 0.0, _smoothedPeak, isInput: true));
-                _packets.Add(new SignalPacket("PRIMARY", 0.0, _smoothedPeak, isInput: false));
-                foreach (var output in _outputs)
-                {
-                    if (output.State == AudioOutputWorkerState.Running && !output.IsMuted && output.Volume > 0.01)
-                    {
-                        var strength = Math.Clamp(_smoothedPeak * (0.4 + 0.6 * output.Volume), 0.08, 1.0);
-                        _packets.Add(new SignalPacket(output.EndpointId, 0.0, strength, isInput: false));
-                    }
-                }
-            }
-        }
-
-        // Advance traveling packets and spawn acoustic arrival ripples.
-        for (var i = _packets.Count - 1; i >= 0; i--)
-        {
-            var packet = _packets[i];
-            packet.Progress += dt * (packet.IsInput ? 1.85 : 1.35);
-            if (packet.Progress >= 1.0)
-            {
-                if (!packet.IsInput)
-                {
-                    _ripples.Add(new ArrivalRipple(packet.TargetId, 0.0, packet.Strength));
-                }
-                _packets.RemoveAt(i);
-            }
-            else
-            {
-                _packets[i] = packet;
-            }
-        }
-
-        // Advance ripples.
-        for (var i = _ripples.Count - 1; i >= 0; i--)
-        {
-            var ripple = _ripples[i];
-            ripple.Progress += dt * 1.45;
-            if (ripple.Progress >= 1.0)
-            {
-                _ripples.RemoveAt(i);
-            }
-            else
-            {
-                _ripples[i] = ripple;
-            }
-        }
-
+        while (_waves.Count > 0 && _time - _waves[0].Started > 1.24) _waves.RemoveAt(0);
         InvalidateVisual();
-
-        if (!NeedsAnimation())
+        if (!Moving)
         {
+            _level = 0;
             StopRenderLoop();
         }
     }
 
-    protected override void OnRender(DrawingContext drawingContext)
+    private static double Ease(double t)
     {
-        var dc = drawingContext;
+        t = Math.Clamp(t, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
         var w = ActualWidth;
         var h = ActualHeight;
-        if (w < 220 || h < 180)
+        if (w < 300 || h < 130) return;
+        var accent = ThemeManager.CurrentPalette.PrimaryLight;
+        var running = _routingState == AudioRoutingState.Running;
+        var busy = _routingState is AudioRoutingState.Starting or AudioRoutingState.Recovering;
+        var tint = busy ? Amber : _routingState == AudioRoutingState.Faulted ? Red : accent;
+        var input = new Point(w * 0.13, h * 0.46);
+        var hub = new Point(w * 0.42, input.Y);
+        var endX = w * 0.71;
+        var r = Math.Clamp(w * 0.046, 32, 51);
+        var total = Math.Max(_outputs.Count + 1, 2);
+        var step = Math.Min(123, (h - 72) / (total - 1));
+        var firstY = h * 0.5 - (total - 1) * step / 2;
+
+        dc.DrawRectangle(System.Windows.Media.Brushes.Transparent, null, new Rect(RenderSize));
+        dc.DrawEllipse(new RadialGradientBrush(WithAlpha(tint, (byte)(21 + 45 * _level)), WithAlpha(tint, 0)),
+            null, hub, r * 4, r * 3);
+        DrawCable(dc, new Point(input.X + 29, input.Y), new Point(hub.X - r, hub.Y),
+            Ease((_entrance - 0.08) / 0.32), tint, running, true, false, 1);
+        for (var i = 0; i < total; i++)
         {
+            var output = i == 0 || _outputs.Count == 0 ? null : _outputs[i - 1];
+            var add = i > 0 && output is null;
+            var id = output?.EndpointId ?? (add ? "ADD" : "PRIMARY");
+            var fault = output?.State == AudioOutputWorkerState.Faulted;
+            var muted = output is { IsMuted: true } or { Volume: <= 0 };
+            var active = running && (i == 0 || output?.State == AudioOutputWorkerState.Running) && !muted;
+            var node = new Point(endX, OutputY(id, firstY + i * step));
+            var hover = _hoveredNodeId == id;
+            var start = 0.33 + Math.Min(i, 4) * 0.044;
+            var age = _arrivals.TryGetValue(id, out var appeared) ? _time - appeared : 1;
+            if (MotionSettings.IsReducedMotion) age = 1;
+            var progress = Ease(Math.Min((_entrance - start) / 0.34, age / 0.31));
+            var reveal = Ease(Math.Min((_entrance - start - 0.21) / 0.28, (age - 0.18) / 0.25));
+            var color = fault ? Red : muted ? Quiet : accent;
+            var dim = _hoveredNodeId is null or "SYS" or "HUB" || hover ? 1 : 1 - 0.53 * _focus;
+            dc.PushOpacity(dim);
+            DrawCable(dc, new Point(hub.X + r, hub.Y), new Point(node.X - 24, node.Y), progress,
+                color, active, false, add || muted || fault, output?.Volume ?? 1);
+            var fullName = i == 0 ? _primaryName : output?.Name ?? "Add output";
+            var label = ShortenLabel(fullName);
+            var state = i == 0 ? "Windows default" : add ? "Choose a device" : fault ? "Output error" :
+                muted ? "Muted" : output!.IsSelectedPreview ? "Selected" : output.State.ToString();
+            if (output is { DelayMs: > 0 }) state += $"   +{output.DelayMs:0} ms";
+            var icon = add ? StatusIcons.Plus : muted ? StatusIcons.SpeakerMuted :
+                (output?.IsBluetooth ?? _primaryIsBluetooth) || StatusIcons.LooksLikeHeadphones(fullName)
+                    ? StatusIcons.Headphones : StatusIcons.Speaker;
+            dc.PushOpacity(reveal);
+            DrawSocket(dc, node, 24, icon, color, reveal, hover, active, add);
+            var width = w - node.X - 44;
+            Text(dc, label, 15, add ? accent : White, node.X + 40 + 8 * (1 - reveal), node.Y - 12, width);
+            Text(dc, state, 12.5, fault ? Red : Quiet, node.X + 40 + 8 * (1 - reveal), node.Y + 12, width);
+            dc.Pop();
+            dc.Pop();
+
+        }
+
+        var source = Ease(_entrance / 0.24);
+        dc.PushOpacity(source);
+        DrawSocket(dc, input, 29, WindowsMark, accent, source, _hoveredNodeId == "SYS", running, false);
+        Text(dc, "System audio", 15, White, input.X, input.Y + 54, w * 0.24, true);
+        dc.Pop();
+
+
+        var rise = Ease((_entrance - 0.225) / 0.3);
+        dc.PushOpacity(rise);
+        DrawHub(dc, hub, r, rise, tint, busy);
+        Text(dc, "DualSync", 16, White, hub.X, hub.Y + r + 25, 160, true);
+        var status = _routingState == AudioRoutingState.Running ? "Routing" :
+            _routingState == AudioRoutingState.Stopped ? "Standby" : _routingState.ToString();
+        Text(dc, status, 12.5, running || busy ? tint : Quiet, hub.X, hub.Y + r + 47, 160, true);
+        dc.Pop();
+
+    }
+
+
+    private static Pen Stroke(Color color, double width) => new(new SolidColorBrush(color), width)
+    {
+        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
+    };
+
+    private void DrawCable(DrawingContext dc, Point a, Point b, double reveal, Color tint,
+        bool active, bool input, bool dashed, double gain)
+    {
+        if (reveal <= 0) return;
+        var offset = new System.Windows.Vector((b.X - a.X) * 0.51, 0);
+        var c = a + offset;
+        var d = b - offset;
+        Point At(double t) => EvalBezier(a, c, d, b, t);
+        // The first part of the same cubic, so the moving tip always meets the path.
+        if (reveal < 1 || !_cables.TryGetValue((a, b), out var path))
+        {
+            path = new StreamGeometry();
+            using (var ctx = path.Open())
+            {
+                ctx.BeginFigure(a, false, false);
+                var p = a + (c - a) * reveal;
+                ctx.BezierTo(p, p + (c + (d - c) * reveal - p) * reveal, At(reveal), true, true);
+            }
+            path.Freeze();
+            if (reveal == 1 && _shift == 1)
+            {
+                if (_cables.Count >= 64) _cables.Clear();
+                _cables[(a, b)] = path;
+            }
+        }
+        var pen = Stroke(WithAlpha(active ? tint : Quiet, (byte)(active ? 158 : dashed ? 92 : 137)), active ? 1.8 : 1.35);
+        if (dashed) pen.DashStyle = Dashes;
+        dc.DrawGeometry(null, pen, path);
+        if (reveal < 1)
+        {
+            if (!dashed) DrawTip(dc, At(reveal), tint, 0.72 * Math.Sin(Math.PI * reveal));
             return;
         }
+        if (!active) return;
 
-        _hitRegions.Clear();
-        var palette = ThemeManager.CurrentPalette;
-        var primaryColor = palette.Primary;
-        var primaryLight = palette.PrimaryLight;
-        var secondaryLight = palette.SecondaryLight;
-        var successColor = Color.FromRgb(0x34, 0xD3, 0x99);
-        var warningColor = Color.FromRgb(0xFB, 0xBF, 0x24);
-        var dangerColor = Color.FromRgb(0xFB, 0x71, 0x85);
-
-        var centerX = w * 0.5;
-        var topNodeCenter = new Point(centerX, 34);
-        var hubCenter = new Point(centerX, h * 0.43);
-
-        // Ambient stage glow scaled by real audio peak when routing is active.
-        var glowAlpha = _routingState == AudioRoutingState.Running
-            ? (byte)(22 + _smoothedPeak * 44)
-            : _routingState == AudioRoutingState.Recovering ? (byte)28 : (byte)14;
-        var stageColor = _routingState == AudioRoutingState.Recovering
-            ? warningColor
-            : _routingState == AudioRoutingState.Faulted ? dangerColor : primaryColor;
-        var ambient = new RadialGradientBrush(
-            WithAlpha(stageColor, glowAlpha),
-            WithAlpha(stageColor, 0));
-        dc.DrawEllipse(ambient, null, hubCenter, Math.Min(w * 0.44, 240), Math.Min(h * 0.46, 125));
-
-        // Build bottom output node layout: Primary + additional outputs.
-        var totalBottomNodes = 1 + _outputs.Count;
-        var maxSpread = Math.Min(w - 130, Math.Max(220, (totalBottomNodes - 1) * 190));
-        var bottomY = h - 70;
-        var primaryPos = totalBottomNodes == 1
-            ? new Point(centerX, bottomY)
-            : new Point(centerX - maxSpread * 0.5, bottomY);
-
-        var outputPositions = new List<Point>(_outputs.Count);
-        for (var i = 0; i < _outputs.Count; i++)
+        foreach (var wave in _waves)
         {
-            var ratio = totalBottomNodes <= 1 ? 0.5 : (i + 1.0) / (totalBottomNodes - 1.0);
-            var x = centerX - maxSpread * 0.5 + ratio * maxSpread;
-            outputPositions.Add(new Point(x, bottomY));
-        }
-
-        var isSpotlighting = _hoveredNodeId is not null;
-
-        // 1. Draw System Audio -> DualSync Hub line.
-        var sysStart = new Point(topNodeCenter.X, topNodeCenter.Y + 18);
-        var sysEnd = new Point(hubCenter.X, hubCenter.Y - 22);
-        var inputDim = isSpotlighting && _hoveredNodeId != "SYS" && _hoveredNodeId != "HUB" ? 0.45 : 1.0;
-        var sysColor = _routingState == AudioRoutingState.Running ? primaryLight
-            : _routingState == AudioRoutingState.Recovering ? warningColor
-            : _routingState == AudioRoutingState.Faulted ? dangerColor
-            : Color.FromRgb(0x6B, 0x72, 0x80);
-        DrawStyledCurve(dc, sysStart, sysStart, sysEnd, sysEnd, sysColor,
-            _hubConnectProgress, (_routingState == AudioRoutingState.Running ? 2.2 + _smoothedPeak * 2.0 : 1.6),
-            dashed: _routingState == AudioRoutingState.Stopped, opacity: inputDim * (_routingState == AudioRoutingState.Running ? 0.85 : 0.45));
-
-        // 2. Draw DualSync Hub -> Primary output path.
-        var hubBottom = new Point(hubCenter.X, hubCenter.Y + 22);
-        var primaryTop = new Point(primaryPos.X, primaryPos.Y - 24);
-        var primaryDim = isSpotlighting && _hoveredNodeId != "PRIMARY" ? 0.35 : 1.0;
-        var primaryPathColor = _routingState == AudioRoutingState.Running ? secondaryLight : Color.FromRgb(0x74, 0x7E, 0x96);
-        var pC1 = new Point(hubBottom.X, hubBottom.Y + (primaryTop.Y - hubBottom.Y) * 0.48);
-        var pC2 = new Point(primaryTop.X, hubBottom.Y + (primaryTop.Y - hubBottom.Y) * 0.45);
-        DrawStyledCurve(dc, hubBottom, pC1, pC2, primaryTop, primaryPathColor,
-            _hubConnectProgress, _routingState == AudioRoutingState.Running ? 2.2 + _smoothedPeak * 1.4 : 1.6,
-            dashed: false, opacity: primaryDim * (_routingState == AudioRoutingState.Running ? 0.88 : 0.5));
-
-        // 3. Draw DualSync Hub -> Additional output paths.
-        for (var i = 0; i < _outputs.Count; i++)
-        {
-            var output = _outputs[i];
-            var target = new Point(outputPositions[i].X, outputPositions[i].Y - 24);
-            var c1 = new Point(hubBottom.X, hubBottom.Y + (target.Y - hubBottom.Y) * 0.48);
-            var c2 = new Point(target.X, hubBottom.Y + (target.Y - hubBottom.Y) * 0.45);
-            var state = _nodeStates.FirstOrDefault(n => string.Equals(n.EndpointId, output.EndpointId, StringComparison.OrdinalIgnoreCase));
-            var drawProg = state?.DrawProgress ?? 1.0;
-            var dimmed = isSpotlighting && !string.Equals(_hoveredNodeId, output.EndpointId, StringComparison.OrdinalIgnoreCase) ? 0.30 : 1.0;
-
-            Color pathColor;
-            bool isDashed;
-            double baseOpacity;
-            if (output.IsSelectedPreview)
+            var age = _time - wave.Started;
+            var phase = input ? age / 0.35 : (age - 0.35) / 0.69;
+            if (phase < 0) continue;
+            var strength = Math.Clamp(wave.Strength * gain, 0, 1);
+            if (phase > 1)
             {
-                pathColor = primaryLight;
-                isDashed = true;
-                baseOpacity = 0.42;
+                if (input) continue;
+                var fade = Ease((age - 1.04) / 0.2);
+                dc.DrawEllipse(null, Stroke(WithAlpha(tint, (byte)(135 * strength * (1 - fade))), 1.6),
+                    new Point(b.X + 24, b.Y), 24 + 12 * fade, 24 + 12 * fade);
+                continue;
             }
-            else if (output.State == AudioOutputWorkerState.Running)
-            {
-                pathColor = output.IsMuted ? Color.FromRgb(0x64, 0x74, 0x8B) : primaryLight;
-                isDashed = output.IsMuted;
-                baseOpacity = output.IsMuted ? 0.42 : 0.90;
-            }
-            else if (output.State == AudioOutputWorkerState.Starting)
-            {
-                pathColor = warningColor;
-                isDashed = true;
-                baseOpacity = 0.68;
-            }
-            else if (output.State == AudioOutputWorkerState.Faulted)
-            {
-                pathColor = dangerColor;
-                isDashed = true;
-                baseOpacity = 0.55;
-            }
-            else
-            {
-                pathColor = Color.FromRgb(0x64, 0x74, 0x8B);
-                isDashed = true;
-                baseOpacity = 0.36;
-            }
-
-            var thickness = output.State == AudioOutputWorkerState.Running && !output.IsMuted
-                ? 2.2 + _smoothedPeak * output.Volume * 1.8
-                : 1.6;
-            DrawStyledCurve(dc, hubBottom, c1, c2, target, pathColor, drawProg, thickness, isDashed, baseOpacity * dimmed);
-
-            // Delay echo ticks along path proportional to configured queue delay offset (0..5000 ms).
-            if (output.DelayMs >= 5 && !isDashed && drawProg > 0.85)
-            {
-                var tickCount = Math.Clamp((int)Math.Ceiling(output.DelayMs / 750.0), 1, 5);
-                var tickBrush = new SolidColorBrush(WithAlpha(secondaryLight, (byte)(145 * dimmed)));
-                for (var t = 1; t <= tickCount; t++)
-                {
-                    var u = 0.25 + (t / (double)(tickCount + 1)) * 0.55;
-                    var pt = EvalBezier(hubBottom, c1, c2, target, u);
-                    dc.DrawEllipse(tickBrush, null, pt, 2.2, 2.2);
-                }
-            }
-        }
-
-        // 4. Draw live traveling signal packets (real audio only!).
-        foreach (var packet in _packets)
-        {
-            Point pos;
-            Color pktColor;
-            if (packet.IsInput)
-            {
-                pos = EvalBezier(sysStart, sysStart, sysEnd, sysEnd, packet.Progress);
-                pktColor = secondaryLight;
-            }
-            else if (packet.TargetId == "PRIMARY")
-            {
-                pos = EvalBezier(hubBottom, pC1, pC2, primaryTop, packet.Progress);
-                pktColor = secondaryLight;
-            }
-            else
-            {
-                var idx = -1;
-                for (var i = 0; i < _outputs.Count; i++)
-                {
-                    if (string.Equals(_outputs[i].EndpointId, packet.TargetId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        idx = i;
-                        break;
-                    }
-                }
-                if (idx < 0) continue;
-                var target = new Point(outputPositions[idx].X, outputPositions[idx].Y - 24);
-                var c1 = new Point(hubBottom.X, hubBottom.Y + (target.Y - hubBottom.Y) * 0.48);
-                var c2 = new Point(target.X, hubBottom.Y + (target.Y - hubBottom.Y) * 0.45);
-                pos = EvalBezier(hubBottom, c1, c2, target, packet.Progress);
-                pktColor = primaryLight;
-            }
-
-            var radius = 2.8 + packet.Strength * 2.8;
-            var glow = new RadialGradientBrush(WithAlpha(pktColor, 200), WithAlpha(pktColor, 0));
-            dc.DrawEllipse(glow, null, pos, radius * 2.6, radius * 2.6);
-            dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFF)), null, pos, radius * 0.55, radius * 0.55);
-        }
-
-        // 5. Draw acoustic arrival ripples on receiving nodes.
-        foreach (var ripple in _ripples)
-        {
-            Point? center = null;
-            Color rippleColor = primaryLight;
-            if (ripple.TargetId == "PRIMARY")
-            {
-                center = primaryPos;
-                rippleColor = secondaryLight;
-            }
-            else
-            {
-                for (var i = 0; i < _outputs.Count; i++)
-                {
-                    if (string.Equals(_outputs[i].EndpointId, ripple.TargetId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        center = outputPositions[i];
-                        break;
-                    }
-                }
-            }
-
-            if (center is { } c)
-            {
-                var r = 21.0 + ripple.Progress * 22.0;
-                var alpha = (byte)(Math.Clamp(1.0 - ripple.Progress, 0.0, 1.0) * ripple.Strength * 115);
-                var pen = new Pen(new SolidColorBrush(WithAlpha(rippleColor, alpha)), 1.4);
-                dc.DrawEllipse(null, pen, c, r, r);
-            }
-        }
-
-        // 6. Draw System Audio node pill.
-        DrawTopSourceNode(dc, topNodeCenter, primaryLight, _routingState == AudioRoutingState.Running);
-        _hitRegions.Add(new HitRegion("SYS", DiagramNodeKind.SystemAudio, null,
-            new Rect(topNodeCenter.X - 92, topNodeCenter.Y - 18, 184, 36)));
-
-        // 7. Draw DualSync center hub pill.
-        DrawHubNode(dc, hubCenter, primaryColor, secondaryLight, successColor, warningColor, dangerColor);
-        _hitRegions.Add(new HitRegion("HUB", DiagramNodeKind.Hub, null,
-            new Rect(hubCenter.X - 78, hubCenter.Y - 22, 156, 44)));
-
-        // 8. Draw Primary Output node.
-        DrawDeviceNode(
-            dc,
-            primaryPos,
-            _primaryName,
-            "Primary",
-            _primaryIsBluetooth,
-            _routingState == AudioRoutingState.Running ? secondaryLight : Color.FromRgb(0x64, 0x74, 0x8B),
-            isConnected: _routingState == AudioRoutingState.Running,
-            isSpinning: false,
-            isDimmed: isSpotlighting && _hoveredNodeId != "PRIMARY",
-            isHovered: _hoveredNodeId == "PRIMARY",
-            badgeText: null,
-            recoveryBurst: 0.0);
-        _hitRegions.Add(new HitRegion("PRIMARY", DiagramNodeKind.PrimaryOutput, null,
-            new Rect(primaryPos.X - 72, primaryPos.Y - 28, 144, 72)));
-
-        // 9. Draw Additional Output nodes.
-        for (var i = 0; i < _outputs.Count; i++)
-        {
-            var output = _outputs[i];
-            var pos = outputPositions[i];
-            var state = _nodeStates.FirstOrDefault(n => string.Equals(n.EndpointId, output.EndpointId, StringComparison.OrdinalIgnoreCase));
-            var isHovered = string.Equals(_hoveredNodeId, output.EndpointId, StringComparison.OrdinalIgnoreCase);
-
-            var accent = output.IsSelectedPreview ? primaryLight
-                : output.State == AudioOutputWorkerState.Running ? (output.IsMuted ? Color.FromRgb(0x64, 0x74, 0x8B) : primaryLight)
-                : output.State == AudioOutputWorkerState.Starting ? warningColor
-                : output.State == AudioOutputWorkerState.Faulted ? dangerColor
-                : Color.FromRgb(0x64, 0x74, 0x8B);
-
-            var subtitle = output.IsSelectedPreview ? "Ready"
-                : output.State == AudioOutputWorkerState.Running ? (output.IsMuted ? "Muted" : "Connected")
-                : output.State == AudioOutputWorkerState.Starting ? "Connecting"
-                : output.State == AudioOutputWorkerState.Faulted ? "Reconnecting"
-                : "Stopped";
-
-            var badge = output.IsMuted ? "MUTED"
-                : output.DelayMs >= 1 ? $"+{output.DelayMs:0} ms"
-                : null;
-
-            DrawDeviceNode(
-                dc,
-                pos,
-                output.Name,
-                subtitle,
-                output.IsBluetooth,
-                accent,
-                isConnected: output.State == AudioOutputWorkerState.Running && !output.IsMuted,
-                isSpinning: output.State is AudioOutputWorkerState.Starting or AudioOutputWorkerState.Faulted,
-                isDimmed: isSpotlighting && !isHovered,
-                isHovered: isHovered,
-                badgeText: badge,
-                recoveryBurst: state?.RecoveryBurst ?? 0.0);
-
-            _hitRegions.Add(new HitRegion(output.EndpointId, DiagramNodeKind.AdditionalOutput, output.EndpointId,
-                new Rect(pos.X - 72, pos.Y - 28, 144, 72)));
-        }
-
-        // Empty-selection hint pill if no additional outputs exist yet.
-        if (_outputs.Count == 0 && w >= 420)
-        {
-            var hintCenter = new Point(Math.Min(w - 110, centerX + 120), bottomY);
-            DrawDashedAddHint(dc, hintCenter, primaryLight);
-            _hitRegions.Add(new HitRegion("ADD", DiagramNodeKind.AdditionalOutput, null,
-                new Rect(hintCenter.X - 66, hintCenter.Y - 24, 132, 48)));
+            var head = At(phase);
+            var tail = At(Math.Max(0, phase - 0.22));
+            if ((head - tail).Length < 1) continue;
+            var trail = new LinearGradientBrush(WithAlpha(tint, 0), tint, tail, head)
+                { MappingMode = BrushMappingMode.Absolute, SpreadMethod = GradientSpreadMethod.Pad };
+            // End the highlight at the head, even on steep branches.
+            trail.GradientStops[1].Offset = 0.98;
+            trail.GradientStops.Add(new GradientStop(WithAlpha(tint, 0), 1));
+            dc.PushOpacity(0.48 + strength * 0.52);
+            dc.DrawGeometry(null, new Pen(trail, 2.4), path);
+            DrawTip(dc, head, tint, strength);
+            dc.Pop();
         }
     }
 
-    private void DrawTopSourceNode(DrawingContext dc, Point center, Color accent, bool isLive)
+    private readonly Dictionary<Color, RadialGradientBrush> _tipBrushes = [];
+    private static readonly SolidColorBrush CoreBrush = new SolidColorBrush(White);
+    private static readonly System.Windows.Vector[] TickDirections = Enumerable.Range(0, 60)
+        .Select(i => new System.Windows.Vector(Math.Sin(i * Math.Tau / 60), -Math.Cos(i * Math.Tau / 60))).ToArray();
+
+    private void DrawTip(DrawingContext dc, Point head, Color tint, double strength)
     {
-        var rect = new Rect(center.X - 88, center.Y - 16, 176, 32);
-        var bg = new SolidColorBrush(Color.FromArgb(0xC8, 0x1A, 0x1F, 0x2F));
-        var borderColor = isLive ? WithAlpha(accent, 0x70) : Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF);
-        dc.DrawRoundedRectangle(bg, new Pen(new SolidColorBrush(borderColor), 1.0), rect, 16, 16);
-
-        var dotColor = isLive ? accent : Color.FromRgb(0x6B, 0x72, 0x80);
-        dc.DrawEllipse(new SolidColorBrush(dotColor), null, new Point(rect.Left + 18, center.Y), 3.6, 3.6);
-
-        var formatted = CreateText("WINDOWS SYSTEM AUDIO", 10.2, _labelTypeface,
-            isLive ? Color.FromRgb(0xE2, 0xE8, 0xF5) : Color.FromRgb(0x94, 0xA0, 0xB8), 140);
-        dc.DrawText(formatted, new Point(rect.Left + 29, center.Y - formatted.Height * 0.5));
+        var radius = 6 + 8 * strength;
+        if (!_tipBrushes.TryGetValue(tint, out var brush))
+        {
+            brush = new RadialGradientBrush(WithAlpha(tint, 175), WithAlpha(tint, 0));
+            brush.Freeze();
+            _tipBrushes[tint] = brush;
+        }
+        dc.DrawEllipse(brush, null, head, radius, radius);
+        dc.DrawEllipse(CoreBrush, null, head, 1.6 + strength, 1.6 + strength);
     }
 
-    private void DrawHubNode(
-        DrawingContext dc,
-        Point center,
-        Color primary,
-        Color secondaryLight,
-        Color success,
-        Color warning,
-        Color danger)
+    private static readonly LinearGradientBrush Face = new(Color.FromRgb(41, 44, 51), Color.FromRgb(15, 16, 20), 80);
+    private static readonly LinearGradientBrush Rim = new(Color.FromRgb(140, 146, 158), Color.FromRgb(50, 52, 61), 85);
+    private static readonly double[] Stems = [0.17, 0.38, 0.42, 0.39, 0.33, 0.15];
+
+    private void DrawHub(DrawingContext dc, Point center, double radius, double rise, Color tint, bool busy)
     {
-        var rect = new Rect(center.X - 76, center.Y - 22, 152, 44);
-        var isLive = _routingState == AudioRoutingState.Running;
-        var isBusy = _routingState is AudioRoutingState.Starting or AudioRoutingState.Recovering;
-        var isFault = _routingState == AudioRoutingState.Faulted;
-
-        var rimStart = isLive ? primary : isBusy ? warning : isFault ? danger : Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF);
-        var rimEnd = isLive ? secondaryLight : isBusy ? warning : isFault ? danger : Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF);
-        var rimBrush = new LinearGradientBrush(rimStart, rimEnd, new Point(0, 0), new Point(1, 1));
-        var bg = new LinearGradientBrush(
-            Color.FromArgb(0xE6, 0x1E, 0x24, 0x38),
-            Color.FromArgb(0xDC, 0x15, 0x19, 0x26),
-            new Point(0, 0),
-            new Point(0, 1));
-
-        dc.DrawRoundedRectangle(bg, new Pen(rimBrush, isLive ? 1.5 : 1.0), rect, 22, 22);
-
-        // Pulsing outer ring while connecting/recovering.
-        if (isBusy && !MotionSettings.IsReducedMotion)
+        var scale = 0.72 + 0.28 * rise + (_hoveredNodeId == "HUB" ? 0.06 * _focus : 0);
+        dc.PushTransform(new ScaleTransform(scale, scale, center.X, center.Y));
+        dc.DrawEllipse(Face, new Pen(Rim, 1.4), center, radius, radius);
+        dc.DrawEllipse(null, Stroke(WithAlpha(tint, 42), 1), center, radius + 5, radius + 5);
+        var dim = Stroke(WithAlpha(Quiet, 115), 1.3);
+        var lit = Stroke(tint, 1.8);
+        var level = Math.Sqrt(_level);
+        for (var i = 0; i < 60; i++)
         {
-            var pulse = 0.5 + 0.5 * Math.Sin(_phase * 2.2);
-            var haloRect = rect;
-            haloRect.Inflate(4 + pulse * 5, 4 + pulse * 5);
-            dc.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(WithAlpha(warning, (byte)(40 + pulse * 70))), 1.2),
-                haloRect, 26, 26);
+            var dir = TickDirections[i];
+            var glow = busy && !MotionSettings.IsReducedMotion
+                ? (i + 60 - _time * 46 % 60) % 60 < 10
+                : Math.Min(i, 60 - i) < 30 * level;
+            dc.DrawLine(glow ? lit : dim, center + dir * (radius - 5),
+                center + dir * (radius - (i % 5 == 0 ? 10 : 8)));
         }
-
-        // Small converging dual-wave badge icon on the left side of the hub.
-        var iconCenter = new Point(rect.Left + 26, center.Y);
-        var badgeBrush = new LinearGradientBrush(primary, secondaryLight, new Point(0, 0), new Point(1, 1));
-        dc.DrawEllipse(badgeBrush, null, iconCenter, 11, 11);
-
-        var waveGeo = StatusIcons.DualWave;
-        dc.PushTransform(new TranslateTransform(iconCenter.X - 7, iconCenter.Y - 7));
-        dc.PushTransform(new ScaleTransform(14.0 / 24.0, 14.0 / 24.0));
-        dc.DrawGeometry(null, new Pen(System.Windows.Media.Brushes.White, 2.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, waveGeo);
-        dc.Pop();
-        dc.Pop();
-
-        var title = CreateText("DualSync", 14.0, _labelTypeface, Color.FromRgb(0xF5, 0xF7, 0xFC), 96);
-        var status = _routingState switch
+        var stem = Stroke(tint, radius * 0.069);
+        for (var i = 0; i < Stems.Length; i++)
         {
-            AudioRoutingState.Running => "Active mix",
-            AudioRoutingState.Starting => "Connecting…",
-            AudioRoutingState.Recovering => "Reconnecting…",
-            AudioRoutingState.Stopping => "Stopping…",
-            AudioRoutingState.Faulted => "Attention",
-            _ => "Standby"
-        };
-        var statusColor = isLive ? success : isBusy ? warning : isFault ? danger : Color.FromRgb(0x94, 0xA0, 0xB8);
-        var sub = CreateText(status, 10.5, _subTypeface, statusColor, 96);
-        dc.DrawText(title, new Point(rect.Left + 46, center.Y - 14));
-        dc.DrawText(sub, new Point(rect.Left + 46, center.Y + 2));
-    }
-
-    private void DrawDeviceNode(
-        DrawingContext dc,
-        Point center,
-        string name,
-        string subtitle,
-        bool isBluetooth,
-        Color accent,
-        bool isConnected,
-        bool isSpinning,
-        bool isDimmed,
-        bool isHovered,
-        string? badgeText,
-        double recoveryBurst)
-    {
-        var opacity = isDimmed ? 0.46 : 1.0;
-        dc.PushOpacity(opacity);
-
-        var circleRadius = isHovered ? 23.0 : 21.0;
-        var bgBrush = new SolidColorBrush(Color.FromArgb(0xE0, 0x1B, 0x20, 0x30));
-        var rimColor = isConnected || isHovered ? WithAlpha(accent, isHovered ? (byte)230 : (byte)170) : Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF);
-        var rimPen = new Pen(new SolidColorBrush(rimColor), isConnected || isHovered ? 1.6 : 1.0);
-
-        if (isConnected)
-        {
-            var glow = new RadialGradientBrush(WithAlpha(accent, 0x42), WithAlpha(accent, 0));
-            dc.DrawEllipse(glow, null, center, circleRadius + 13, circleRadius + 13);
+            var x = center.X + (i - 2.5) * radius * 0.158;
+            var y = center.Y + (i == 2 ? -1 : i == 3 ? 1 : 0) * radius * 0.085;
+            var length = radius * (Stems[i] + 0.17 * level * Math.Sin(_time * 15 + i * 2));
+            dc.DrawLine(stem, new Point(x, y - length * 0.8), new Point(x, y + length * 0.8));
         }
-
-        dc.DrawEllipse(bgBrush, rimPen, center, circleRadius, circleRadius);
-
-        // Subtle circular spinner arc when starting/reconnecting.
-        if (isSpinning && !MotionSettings.IsReducedMotion)
-        {
-            var startDeg = (_phase * 115.0) % 360.0;
-            DrawArc(dc, center, circleRadius + 5.5, startDeg, 95, accent, 1.8);
-        }
-
-        // Recovery checkmark burst ring!
-        if (recoveryBurst > 0.01)
-        {
-            var green = Color.FromRgb(0x34, 0xD3, 0x99);
-            var burstRadius = circleRadius + 4.0 + (1.0 - recoveryBurst) * 20.0;
-            dc.DrawEllipse(null, new Pen(new SolidColorBrush(WithAlpha(green, (byte)(recoveryBurst * 190))), 2.0),
-                center, burstRadius, burstRadius);
-        }
-
-        // Vector icon inside node.
-        var icon = StatusIcons.LooksLikeHeadphones(name) || isBluetooth
-            ? StatusIcons.Headphones
-            : StatusIcons.Speaker;
-        var iconColor = isConnected || isHovered ? Color.FromRgb(0xF5, 0xF7, 0xFC) : Color.FromRgb(0xA7, 0xB0, 0xC5);
-        dc.PushTransform(new TranslateTransform(center.X - 10, center.Y - 10));
-        dc.PushTransform(new ScaleTransform(20.0 / 24.0, 20.0 / 24.0));
-        dc.DrawGeometry(null, new Pen(new SolidColorBrush(iconColor), 1.9) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, icon);
-        dc.Pop();
-        dc.Pop();
-
-        // Short device label + subtitle below node.
-        var shortName = ShortenLabel(name, 20);
-        var labelWidth = Math.Clamp((ActualWidth - 130) / Math.Max(1, _outputs.Count) - 6, 40, 126);
-        var nameText = CreateText(shortName, 11.8, _labelTypeface, Color.FromRgb(0xEE, 0xF2, 0xFB), labelWidth);
-        dc.DrawText(nameText, new Point(center.X - nameText.Width * 0.5, center.Y + 26));
-
-        var subText = CreateText(subtitle, 10.2, _subTypeface,
-            isConnected ? accent : Color.FromRgb(0xA1, 0xA4, 0xAC), labelWidth);
-        dc.DrawText(subText, new Point(center.X - subText.Width * 0.5, center.Y + 41));
-
-        // Optional delay/muted badge chip beside top-right of node.
-        if (!string.IsNullOrEmpty(badgeText))
-        {
-            var bt = CreateText(badgeText, 9.2, _labelTypeface, Color.FromRgb(0xF5, 0xF7, 0xFC), 68);
-            var chipRect = new Rect(center.X + 12, center.Y - 29, bt.Width + 10, 15);
-            dc.DrawRoundedRectangle(
-                new SolidColorBrush(Color.FromArgb(0xD8, 0x22, 0x28, 0x3C)),
-                new Pen(new SolidColorBrush(WithAlpha(accent, 0x80)), 0.8),
-                chipRect, 7.5, 7.5);
-            dc.DrawText(bt, new Point(chipRect.Left + 5, chipRect.Top + 1.5));
-        }
-
         dc.Pop();
     }
 
-    private void DrawDashedAddHint(DrawingContext dc, Point center, Color accent)
+    private void DrawSocket(DrawingContext dc, Point node, double radius, Geometry icon, Color tint,
+        double reveal, bool hover, bool active, bool dashed)
     {
-        var rect = new Rect(center.X - 62, center.Y - 20, 124, 40);
-        var pen = new Pen(new SolidColorBrush(WithAlpha(accent, 0x58)), 1.1)
-        {
-            DashStyle = new DashStyle([4, 4], 0)
-        };
-        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(0x40, 0x1A, 0x1F, 0x2E)), pen, rect, 20, 20);
-        var txt = CreateText("+ Add output", 11.2, _labelTypeface, WithAlpha(accent, 0xD8), 104);
-        dc.DrawText(txt, new Point(center.X - txt.Width * 0.5, center.Y - txt.Height * 0.5));
+        var scale = 0.76 + 0.24 * reveal + (hover ? 0.085 * _focus : 0);
+        dc.PushTransform(new ScaleTransform(scale, scale, node.X, node.Y));
+        var rim = active || hover || dashed ? Stroke(tint, 1.45) : new Pen(Rim, 1.2);
+        if (dashed) rim.DashStyle = Dashes;
+        dc.DrawEllipse(Face, rim, node, radius, radius);
+        dc.PushTransform(new TranslateTransform(node.X - 12, node.Y - 12));
+        var color = active || hover || dashed || tint == Red ? tint : White;
+        if (icon == WindowsMark) dc.DrawGeometry(new SolidColorBrush(color), null, icon);
+        else dc.DrawGeometry(null, Stroke(color, 1.8), icon);
+        dc.Pop();
+        dc.Pop();
     }
 
-    private static void DrawStyledCurve(
-        DrawingContext dc,
-        Point p0,
-        Point p1,
-        Point p2,
-        Point p3,
-        Color color,
-        double drawProgress,
-        double thickness,
-        bool dashed,
-        double opacity)
-    {
-        var clamped = Math.Clamp(drawProgress, 0.0, 1.0);
-        if (clamped <= 0.01)
-        {
-            return;
-        }
-
-        var geometry = new StreamGeometry();
-        using (var ctx = geometry.Open())
-        {
-            ctx.BeginFigure(p0, isFilled: false, isClosed: false);
-            if (clamped >= 0.995)
-            {
-                ctx.BezierTo(p1, p2, p3, isStroked: true, isSmoothJoin: false);
-            }
-            else
-            {
-                const int segments = 18;
-                for (var s = 1; s <= segments; s++)
-                {
-                    var u = (s / (double)segments) * clamped;
-                    ctx.LineTo(EvalBezier(p0, p1, p2, p3, u), isStroked: true, isSmoothJoin: true);
-                }
-            }
-        }
-        geometry.Freeze();
-
-        var pen = new Pen(new SolidColorBrush(WithAlpha(color, (byte)(255 * Math.Clamp(opacity, 0, 1)))), thickness)
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round
-        };
-        if (dashed)
-        {
-            pen.DashStyle = new DashStyle([4.5, 4.5], 0);
-        }
-        dc.DrawGeometry(null, pen, geometry);
-    }
-
-    private static void DrawArc(DrawingContext dc, Point center, double radius, double startDeg, double sweepDeg, Color color, double thickness)
-    {
-        var startRad = startDeg * Math.PI / 180.0;
-        var endRad = (startDeg + sweepDeg) * Math.PI / 180.0;
-        var start = new Point(center.X + radius * Math.Cos(startRad), center.Y + radius * Math.Sin(startRad));
-        var end = new Point(center.X + radius * Math.Cos(endRad), center.Y + radius * Math.Sin(endRad));
-
-        var geo = new StreamGeometry();
-        using (var ctx = geo.Open())
-        {
-            ctx.BeginFigure(start, false, false);
-            ctx.ArcTo(end, new Size(radius, radius), 0, sweepDeg > 180, SweepDirection.Clockwise, true, false);
-        }
-        geo.Freeze();
-
-        var pen = new Pen(new SolidColorBrush(WithAlpha(color, 210)), thickness)
-        {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round
-        };
-        dc.DrawGeometry(null, pen, geo);
-    }
-
-    private FormattedText CreateText(string text, double size, Typeface typeface, Color color, double maxWidth)
+    private void Text(DrawingContext dc, string label, double size, Color color, double x, double centerY,
+        double maxWidth, bool centered = false)
     {
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        return new FormattedText(
-            text,
-            CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            typeface,
-            size,
-            new SolidColorBrush(color),
-            dpi)
+        var key = (label, size, maxWidth, color, dpi);
+        if (!_labels.TryGetValue(key, out var text))
         {
-            MaxTextWidth = maxWidth,
-            Trimming = TextTrimming.CharacterEllipsis,
-            MaxLineCount = 1
-        };
+            if (_labels.Count >= 128) _labels.Clear();
+            text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                size >= 14 ? Title : Caption, size, new SolidColorBrush(color), dpi)
+            {
+                MaxLineCount = 1, MaxTextWidth = maxWidth, Trimming = TextTrimming.CharacterEllipsis
+            };
+            _labels[key] = text;
+        }
+        dc.DrawText(text, new Point(centered ? x - text.Width / 2 : x, centerY - text.Height / 2));
     }
 
-    private static string ShortenLabel(string text, int maxLen)
+    private void FocusNode(string? id)
+    {
+        if (_hoveredNodeId == id) return;
+        _hoveredNodeId = id;
+        if (id is not null) _focus = MotionSettings.IsReducedMotion ? 1 : 0;
+        Cursor = id is null ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.Hand;
+        InvalidateVisual();
+        EnsureRenderLoop();
+    }
+
+    private static string ShortenLabel(string text)
     {
         // Prefer the device name in Windows labels such as "Headphones (OnePlus Nord Buds 3r)".
-        var start = text.IndexOf('(');
+        var start = text.IndexOf(" (", StringComparison.Ordinal);
         if (start > 0 && text.EndsWith(')') && text.Length > start + 2)
         {
-            text = text[(start + 1)..^1];
+            text = text[(start + 2)..^1];
         }
 
-        return text.Length <= maxLen ? text : text[..(maxLen - 1)] + "…";
+        return text;
     }
 
     private static Point EvalBezier(Point p0, Point p1, Point p2, Point p3, double t)
@@ -929,62 +502,84 @@ public sealed class ConnectionDiagram : FrameworkElement
     private static Color WithAlpha(Color color, byte alpha) =>
         Color.FromArgb(alpha, color.R, color.G, color.B);
 
-    private void OnPointerMove(object sender, System.Windows.Input.MouseEventArgs e)
+    // Real buttons expose the drawn nodes to keyboard navigation and UI Automation.
+    // Reconcile by endpoint ID so a device refresh cannot redirect a pending press.
+    private void RefreshTargets()
     {
-        var pos = e.GetPosition(this);
-        string? hitId = null;
-        foreach (var region in _hitRegions)
+        var order = 0;
+        void Target(string id, string label, DiagramNodeKind kind, string? endpoint = null)
         {
-            if (region.Bounds.Contains(pos))
+            if (!_targets.TryGetValue(id, out var button))
             {
-                hitId = region.Id;
-                break;
+                button = new Button { Cursor = System.Windows.Input.Cursors.Hand };
+                button.SetResourceReference(StyleProperty, "DiagramTarget");
+                button.Click += (_, _) =>
+                {
+                    if (_targets.GetValueOrDefault(id) == button)
+                        NodeClicked?.Invoke(this, new DiagramNodeClickedEventArgs(kind, endpoint));
+                };
+                button.MouseEnter += (_, _) => FocusNode(id);
+                button.MouseLeave += (_, _) => FocusNode(null);
+                _targets.Add(id, button);
+                Children.Add(button);
             }
+            button.TabIndex = order++;
+            AutomationProperties.SetName(button, label);
+            if (!Equals(button.ToolTip, label)) button.ToolTip = label;
         }
 
-        if (!string.Equals(hitId, _hoveredNodeId, StringComparison.OrdinalIgnoreCase))
+        Target("SYS", "System audio", DiagramNodeKind.SystemAudio);
+        Target("HUB", "DualSync diagnostics", DiagramNodeKind.Hub);
+        Target("PRIMARY", _primaryName + ", Windows default", DiagramNodeKind.PrimaryOutput);
+        if (_outputs.Count == 0) Target("ADD", "Add output", DiagramNodeKind.AdditionalOutput);
+        foreach (var output in _outputs)
+            Target(output.EndpointId, output.Name + (output.IsMuted ? ", muted" : ", " + output.State),
+                DiagramNodeKind.AdditionalOutput, output.EndpointId);
+
+        foreach (var (id, button) in _targets)
         {
-            _hoveredNodeId = hitId;
-            Cursor = hitId is not null ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
-            InvalidateVisual();
+            if (id is "SYS" or "HUB" or "PRIMARY" || (id == "ADD" && _outputs.Count == 0) ||
+                _outputs.Any(o => o.EndpointId == id)) continue;
+            if (_hoveredNodeId == id) FocusNode(null);
+            Children.Remove(button);
+            _targets.Remove(id);
         }
+        InvalidateArrange();
     }
 
-    private void OnPointerClick(object sender, MouseButtonEventArgs e)
+    internal Button? TargetFor(string id) => _targets.GetValueOrDefault(id);
+
+    private double OutputY(string id, double target)
     {
-        var pos = e.GetPosition(this);
-        foreach (var region in _hitRegions)
+        if (_shift < 1 && _nodeY.TryGetValue(id, out var oldY))
+            return oldY + (target - oldY) * Ease(_shift);
+        _nodeY[id] = target;
+        return target;
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        foreach (UIElement child in InternalChildren) child.Measure(availableSize);
+        return new Size(0, MinHeight);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var w = finalSize.Width;
+        var h = finalSize.Height;
+        var r = Math.Clamp(w * 0.046, 32, 51);
+        _targets["SYS"].Arrange(new Rect(w * 0.13 - 64, h * 0.46 - 34, 128, 105));
+        _targets["HUB"].Arrange(new Rect(w * 0.42 - r, h * 0.46 - r, 2 * r, 2 * r + 55));
+        var total = Math.Max(2, _outputs.Count + 1);
+        var step = Math.Min(123, (h - 72) / (total - 1));
+        for (var i = 0; i < total; i++)
         {
-            if (region.Bounds.Contains(pos))
-            {
-                NodeClicked?.Invoke(this, new DiagramNodeClickedEventArgs(region.Kind, region.EndpointId));
-                break;
-            }
+            var id = i == 0 ? "PRIMARY" : _outputs.Count == 0 ? "ADD" : _outputs[i - 1].EndpointId;
+            var y = OutputY(id, h * 0.5 + (i - (total - 1) * 0.5) * step);
+            _targets[id].Arrange(new Rect(w * 0.71 - 30, y - 31, w * 0.29 + 30, 62));
         }
+        return finalSize;
     }
 
-    private sealed class NodeState(string endpointId)
-    {
-        public string EndpointId { get; } = endpointId;
-        public double DrawProgress { get; set; } = 1.0;
-        public double RecoveryBurst { get; set; }
-        public AudioOutputWorkerState LastState { get; set; } = AudioOutputWorkerState.Stopped;
-    }
-
-    private readonly record struct HitRegion(string Id, DiagramNodeKind Kind, string? EndpointId, Rect Bounds);
-
-    private struct SignalPacket(string targetId, double progress, double strength, bool isInput)
-    {
-        public string TargetId { get; } = targetId;
-        public double Progress { get; set; } = progress;
-        public double Strength { get; } = strength;
-        public bool IsInput { get; } = isInput;
-    }
-
-    private struct ArrivalRipple(string targetId, double progress, double strength)
-    {
-        public string TargetId { get; } = targetId;
-        public double Progress { get; set; } = progress;
-        public double Strength { get; } = strength;
-    }
+    private readonly record struct Wave(double Started, double Strength);
 }

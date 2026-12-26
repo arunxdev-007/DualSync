@@ -3,179 +3,269 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:DualSync.App.Controls"
              xmlns:anim="clr-namespace:DualSync.App.Animations"
-             xmlns:vm="clr-namespace:DualSync.App.ViewModels">
-    <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="ContentRoot" Margin="0,0,6,20">
-            <DockPanel x:Name="HeaderBlock" Margin="0,0,0,20">
-                <Button DockPanel.Dock="Right" x:Name="RoutingActionButton"
-                        Command="{Binding ToggleRoutingCommand}" Style="{StaticResource PrimaryButton}"
-                        Content="{Binding ToggleRoutingText}" VerticalAlignment="Center" MinWidth="146" />
-                <TextBlock Text="Audio routing" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
-            </DockPanel>
-
-            <Border Style="{StaticResource GlassCard}" Padding="0" Margin="0,0,0,24">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <controls:ConnectionDiagram x:Name="TopologyDiagram" Height="260" ClipToBounds="True" />
-                    <Border Grid.Column="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0" Padding="18,12">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Input peak" Style="{StaticResource BodyMuted}" />
-                            <TextBlock Text="{Binding InputPeak, StringFormat={}{0:P0}}" FontFamily="{StaticResource MonoFont}"
-                                       Foreground="{DynamicResource AccentPrimaryLightBrush}" FontSize="32" Margin="0,2,0,10" />
-                            <controls:AudioVisualizer x:Name="LiveVisualizer" Height="60"
-                                                      IsRoutingActive="{Binding IsRouting}" FallbackPeak="{Binding InputPeak, Mode=OneWay}"/>
-                            <TextBlock Text="{Binding RoutingStateText}" Style="{StaticResource CardTitle}" Margin="0,14,0,3"/>
-                            <TextBlock Text="{Binding CaptureFormatText}" Style="{StaticResource MonoCaption}" />
-                        </StackPanel>
-                    </Border>
-                </Grid>
-            </Border>
-
-            <DockPanel Margin="2,0,2,12" LastChildFill="False">
-                <TextBlock Text="Playback devices" Style="{StaticResource SectionHeading}" VerticalAlignment="Center" />
-                <Button DockPanel.Dock="Right"
-                        Style="{StaticResource SecondaryButton}"
-                        Command="{Binding NavigateCommand}"
-                        CommandParameter="{x:Static vm:MainSection.Devices}"
-                        Padding="13,7"
-                        FontSize="12.5">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Data="{x:Static controls:StatusIcons.Plus}" Stroke="{StaticResource TextBrush}" StrokeThickness="2"
-                              Stretch="Uniform" Width="12" Height="12" Margin="0,0,7,0" />
-                        <TextBlock Text="Edit devices" />
-                    </StackPanel>
-                </Button>
-            </DockPanel>
-
-            <!-- Primary Device Card -->
-            <Border Style="{StaticResource GlassCardSubtle}" Margin="0,0,0,10">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="48" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="112" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Width="40" Height="40" CornerRadius="7" Background="{DynamicResource AccentSoftFillBrush}"
-                            BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" HorizontalAlignment="Left">
-                        <Path Data="{x:Static controls:StatusIcons.Monitor}" Stroke="{DynamicResource AccentSecondaryLightBrush}"
-                              StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Stretch="Uniform" Margin="10" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,16,0">
-                        <TextBlock Text="{Binding PrimaryDeviceName}" Style="{StaticResource CardTitle}" />
-                        <TextBlock Text="Windows default" Style="{StaticResource BodyMuted}" Margin="0,3,0,0" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <controls:LevelMeter x:Name="PrimaryMeter" BarHeight="6" IsActive="{Binding IsRouting}" Level="{Binding InputPeak, Mode=OneWay}" />
-                        <TextBlock Text="System level" Style="{StaticResource BodyMuted}" FontSize="11" Margin="0,5,0,0" />
-                    </StackPanel>
-                    <Border Grid.Column="3" Background="{StaticResource InfoSoftBrush}" BorderBrush="{StaticResource InfoBorderBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="10,5" VerticalAlignment="Center">
-                        <TextBlock Text="Primary" Foreground="{StaticResource InfoBrush}" FontSize="11.5" FontWeight="SemiBold" />
-                    </Border>
-                </Grid>
-            </Border>
-
-            <!-- Additional Output Cards -->
-            <ItemsControl x:Name="OutputsItemsControl" ItemsSource="{Binding Outputs}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border x:Name="OutputCard" Style="{StaticResource GlassCardSubtle}" Margin="0,0,0,10"
-                                anim:DeviceAnimations.AnimateOnLoad="True" Cursor="Hand"
-                                MouseLeftButtonUp="OnOutputCardClicked">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="48" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="112" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Border Width="40" Height="40" CornerRadius="7" Background="{DynamicResource AccentSoftFillBrush}"
-                                        BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" HorizontalAlignment="Left">
-                                    <Path Data="{Binding IconGeometry}" Stroke="{DynamicResource AccentPrimaryLightBrush}"
-                                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Stretch="Uniform" Margin="10" />
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,16,0">
-                                    <TextBlock Text="{Binding EndpointName}" Style="{StaticResource CardTitle}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                        <TextBlock Text="{Binding StateLabel}" Style="{StaticResource BodyMuted}" />
-                                        <TextBlock Text=" · " Style="{StaticResource BodyMuted}" />
-                                        <TextBlock Text="{Binding BufferText}" Style="{StaticResource BodyMuted}" />
-                                    </StackPanel>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <controls:LevelMeter BarHeight="6" ToolTip="Estimated output level based on the captured mix and output gain"
-                                                         AutomationProperties.Name="Estimated output level"
-                                                         IsActive="{Binding IsRunning}"
-                                                         IsMuted="{Binding IsMuted}"
-                                                         Tag="{Binding}"
-                                                         Loaded="OnOutputMeterLoaded" />
-                                    <DockPanel LastChildFill="False" Margin="0,5,0,0">
-                                        <TextBlock Text="{Binding VolumeText}" Style="{StaticResource MonoCaption}" FontSize="11" />
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DelayText, StringFormat=+{0}}"
-                                                   Style="{StaticResource MonoCaption}" FontSize="11"
-                                                   Foreground="{DynamicResource AccentSecondaryLightBrush}"
-                                                   Visibility="{Binding HasDelay, Converter={StaticResource BoolToVisibility}}" />
-                                    </DockPanel>
-                                </StackPanel>
-                                <Border Grid.Column="3" CornerRadius="10" Padding="10,5" VerticalAlignment="Center" BorderThickness="1">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#20FFFFFF" />
-                                            <Setter Property="BorderBrush" Value="#26FFFFFF" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                    <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource SuccessBorderBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsStarting}" Value="True">
-                                                    <Setter Property="Background" Value="{StaticResource WarningSoftBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsFaulted}" Value="True">
-                                                    <Setter Property="Background" Value="{StaticResource DangerSoftBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <TextBlock Text="{Binding StateLabel}" FontSize="11.5" FontWeight="SemiBold">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsStarting}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsFaulted}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Border>
-                            </Grid>
+             xmlns:vm="clr-namespace:DualSync.App.ViewModels" Background="{StaticResource CanvasBackgroundBrush}">
+    <UserControl.Resources>
+        <Style x:Key="DiagramTarget" TargetType="Button">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" CornerRadius="12" x:Name="Ring" BorderThickness="2"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentPrimaryLightBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="StageAction" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="Padding" Value="22,0"/>
+            <Setter Property="MinWidth" Value="152"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fill" CornerRadius="23" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                                BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <!-- Empty Output State -->
-            <Border Style="{StaticResource GlassCardSubtle}"
-                    Visibility="{Binding HasNoOutputs, Converter={StaticResource BoolToVisibility}}">
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.86"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Fill" Property="BorderBrush" Value="White"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Fill" Property="Opacity" Value="0.6"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="ContentRoot" Margin="26,4,26,18">
+            <DockPanel Margin="0,0,0,18">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Command="{Binding ApplySelectionCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0"
+                            Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" Content="Apply selection"/>
+                    <Button x:Name="RoutingActionButton" Style="{StaticResource StageAction}" Command="{Binding DashboardCommand}"
+                                    Visibility="{Binding ShowTransport, Converter={StaticResource BoolToVisibility}, FallbackValue=Visible}" AutomationProperties.Name="{Binding DashboardAction}" BorderThickness="1" BorderBrush="Transparent">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{Binding DashboardActionIcon}" Fill="#0A1014" Stroke="#0A1014" StrokeThickness="2"
+                                          StrokeLineJoin="Round" Stretch="Uniform" Width="13" Height="13" Margin="0,0,10,0"/>
+                                    <TextBlock Foreground="#0A1014" Text="{Binding DashboardAction, FallbackValue=Choose outputs}" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Button>
+                </StackPanel>
                 <StackPanel>
-                        <TextBlock Text="{Binding OutputSummary}" Style="{StaticResource CardTitle}" />
-                        <TextBlock Text="{Binding OutputHint}" Style="{StaticResource BodyMuted}" Margin="0,4,0,0" />
+                    <TextBlock Text="Audio routing" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="{Binding PrimaryDeviceName, FallbackValue=Windows default}" TextTrimming="CharacterEllipsis" Style="{StaticResource BodyMuted}" Margin="1,4,14,0"/>
+                </StackPanel>
+            </DockPanel>
+            <Grid x:Name="HeaderBlock" Background="Black" ClipToBounds="True" Height="340">
+                <Image x:Name="PreviousPortrait" IsHitTestVisible="False" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Image x:Name="Portrait" Stretch="UniformToFill" HorizontalAlignment="Stretch"
+                       RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.76,0.5">
+                    <Image.RenderTransform><ScaleTransform x:Name="Lens"/></Image.RenderTransform>
+                    <Image.Style>
+                        <Style TargetType="Image">
+                            <Setter Property="Source" Value="/DualSync.App;component/Assets/Monitor.png"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsHeadphoneOutput}" Value="True">
+                                    <Setter Property="Source" Value="/DualSync.App;component/Assets/Earphones.png"/>
+                                    <Setter Property="Stretch" Value="Uniform"/>
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Image.Style>
+                </Image>
+                <Rectangle IsHitTestVisible="False">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Offset="0" Color="#FF090A0C"/>
+                            <GradientStop Offset="0.29" Color="#FA090A0C"/>
+                            <GradientStop Offset="0.44" Color="#BA090A0C"/>
+                            <GradientStop Offset="0.64" Color="#00090A0C"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="51*"/><ColumnDefinition Width="49*"/></Grid.ColumnDefinitions>
+                    <StackPanel x:Name="SourceInfo" VerticalAlignment="Center" Margin="52,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{Binding PrimaryGlyph}" Stroke="{DynamicResource AccentPrimaryLightBrush}"
+                                  StrokeThickness="1.7" Width="19" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+                            <TextBlock Text="Windows output" Margin="10,0,0,0" FontSize="15" Foreground="#D9DADE" FontWeight="Medium"/>
+                        </StackPanel>
+                        <TextBlock x:Name="SourceTitle" Text="{Binding SourceTitle, FallbackValue=Speakers}" Foreground="White"
+                                   FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" FontSize="54" Margin="-3,7,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding PrimaryDeviceName}"/>
+                        <TextBlock Text="{Binding SourceDetail}" FontSize="19" Foreground="#C3C5CB" Margin="0,1,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding PrimaryDeviceName}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,30,0,0">
+
+                            <Button x:Name="MapTrigger" Style="{StaticResource StageAction}" MinWidth="124" Background="#141619" Padding="16,0"
+                                    BorderBrush="#59FFFFFF" BorderThickness="1" Click="OnMapClicked" Margin="0"
+                                    AutomationProperties.Name="Show signal map">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="M 8,2 V 7 M 1,12 V 7 H 15 V 12 M 5,0 H 11 V 3 H 5 Z M 0,12 H 3 V 15 H 0 Z M 13,12 H 16 V 15 H 13 Z"
+                                          Stroke="#F0F0F2" StrokeThickness="1.35" Width="16" Height="16" Stretch="Uniform" Margin="0,0,9,0"/>
+                                    <TextBlock Foreground="White" Text="Signal map"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
+                </Grid>
+                <Border x:Name="MapPanel" Visibility="Collapsed" Background="#0B0D11">
+                    <Grid>
+                        <Grid.Background>
+                            <DrawingBrush TileMode="Tile" Viewport="0,0,22,22" ViewportUnits="Absolute" Viewbox="0,0,22,22" ViewboxUnits="Absolute">
+                                <DrawingBrush.Drawing>
+                                    <GeometryDrawing Brush="#24B8C4DD">
+                                        <GeometryDrawing.Geometry>
+                                            <EllipseGeometry Center="11,11" RadiusX="0.8" RadiusY="0.8"/>
+                                        </GeometryDrawing.Geometry>
+                                    </GeometryDrawing>
+                                </DrawingBrush.Drawing>
+                            </DrawingBrush>
+                        </Grid.Background>
+                        <ScrollViewer Margin="0,58,0,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      VerticalContentAlignment="Stretch" Focusable="False">
+                            <controls:ConnectionDiagram x:Name="TopologyDiagram" Margin="30,0"/>
+                        </ScrollViewer>
+                        <TextBlock Text="Signal map" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24,21,0,0"
+                                   Foreground="#EEF0F4" FontSize="16" FontWeight="SemiBold"/>
+                        <Button x:Name="MapBack" Style="{StaticResource StageAction}" Click="OnMapClicked" HorizontalAlignment="Right"
+                                BorderThickness="1" BorderBrush="#46FFFFFF" Background="#191B20" Padding="14,0"
+                                VerticalAlignment="Top" MinWidth="80" Height="36" Margin="20,14" AutomationProperties.Name="Show source view">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M 6,1 L 1,6 L 6,11" Stroke="White" StrokeThickness="1.6" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                <TextBlock Text="Source view" Foreground="White"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+                <Grid x:Name="Detail" Visibility="Collapsed" Background="#090A0C" ClipToBounds="True">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="46*"/><ColumnDefinition Width="54*"/></Grid.ColumnDefinitions>
+                    <Grid x:Name="Product" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
+                        <Grid.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="ProductScale"/>
+                                <TranslateTransform x:Name="Travel"/>
+                            </TransformGroup>
+                        </Grid.RenderTransform>
+                        <Rectangle>
+                            <Rectangle.Fill>
+                                <ImageBrush x:Name="ProductBrush" Viewbox="0.5,0,0.5,1" Stretch="Uniform" ImageSource="/DualSync.App;component/Assets/Monitor.png"/>
+                            </Rectangle.Fill>
+                        </Rectangle>
+                        <Rectangle>
+                            <Rectangle.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Offset="0" Color="#090A0C"/>
+                                    <GradientStop Offset=".13" Color="#00090A0C"/>
+                                    <GradientStop Offset=".80" Color="#00090A0C"/>
+                                    <GradientStop Offset="1" Color="#090A0C"/>
+                                </LinearGradientBrush>
+                            </Rectangle.Fill>
+                        </Rectangle>
+                    </Grid>
+                    <Button x:Name="DetailBack" Click="OnDetailBack" Foreground="White" HorizontalAlignment="Left"
+                            VerticalAlignment="Top" Margin="24,18" Background="#202126" MinWidth="78" Height="36" Padding="12,0"
+                            Style="{StaticResource StageAction}" AutomationProperties.Name="Back to playback devices"><TextBlock Text="‹  Back" Foreground="White"/></Button>
+                    <StackPanel x:Name="MixPanel" Grid.Column="1" MaxWidth="470" VerticalAlignment="Center" Margin="12,0,36,0">
+                        <DockPanel>
+                            <ToggleButton DockPanel.Dock="Right" Content="Mute" x:Name="DetailMute" AutomationProperties.Name="Mute output"
+                                          IsChecked="{Binding IsMuted, Mode=TwoWay}" Style="{StaticResource MuteToggle}" Background="#343844" Margin="12,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Text="{Binding StateLabel}" Foreground="{DynamicResource AccentPrimaryLightBrush}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding EndpointName}" ToolTip="{Binding EndpointName}" FontSize="24" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" Foreground="White"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <controls:OutputControls x:Name="DetailControls" OnDarkSurface="True" Foreground="#F1F2F5" Margin="0,18,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <TextBlock x:Name="RouteNotice" Margin="0,10,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+            <Grid Margin="0,18,0,12">
+                <TextBlock Text="Playback devices" FontFamily="{StaticResource DisplayFont}" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button HorizontalAlignment="Right" Style="{StaticResource SecondaryButton}" Command="{Binding NavigateCommand}"
+                        CommandParameter="{x:Static vm:MainSection.Devices}" Content="Manage devices" Padding="16,8"/>
+            </Grid>
+            <Border Margin="0,0,0,22" Background="{StaticResource PanelBrush}" CornerRadius="15" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="22,0">
+                <StackPanel>
+                    <Grid Height="74">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="64"/><ColumnDefinition Width="*"/><ColumnDefinition Width="138"/><ColumnDefinition Width="129"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="46" Height="46" HorizontalAlignment="Left" CornerRadius="23" Background="#343844">
+                            <Path Data="{Binding PrimaryGlyph}" Stroke="#D8DBE4" StrokeThickness="1.9" Width="22" Height="22" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{Binding PrimaryDeviceName}" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="Windows default" Style="{StaticResource BodyMuted}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <controls:AudioVisualizer x:Name="LiveVisualizer" Grid.Column="2" Height="40" IsRoutingActive="{Binding IsRouting}" FallbackPeak="{Binding InputPeak, Mode=OneWay}"/>
+                        <TextBlock Grid.Column="3" Text="Primary" HorizontalAlignment="Right" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource SecondaryTextBrush}"/>
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource LineBrush}"/>
+                    <ItemsControl x:Name="OutputsItemsControl" ItemsSource="{Binding Outputs}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Cursor="Hand" Focusable="True" KeyDown="OnOutputKey" AutomationProperties.Name="{Binding EndpointName}" MouseLeftButtonUp="OnOutputCardClicked" Padding="0,15" Background="Transparent"
+                                        anim:DeviceAnimations.AnimateOnLoad="True" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="64"/><ColumnDefinition Width="*"/><ColumnDefinition Width="138"/><ColumnDefinition Width="129"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="46" Height="46" HorizontalAlignment="Left" CornerRadius="23" Background="{DynamicResource AccentSoftFillBrush}">
+                                            <Path Data="{Binding IconGeometry}" Stroke="{StaticResource TextBrush}" StrokeThickness="1.8" Width="22" Height="22" Stretch="Uniform"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding EndpointName}" TextTrimming="CharacterEllipsis" Style="{StaticResource CardTitle}"/>
+                                            <TextBlock Text="{Binding BufferText}" Style="{StaticResource BodyMuted}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <controls:AnimatedSlider AutomationProperties.Name="Output volume" Minimum="0" Maximum="100" TickFrequency="1"
+                                                IsSnapToTickEnabled="True" IsEnabled="{Binding IsRunning}" ValueSuffix="%" DefaultResetValue="100"
+                                                Value="{Binding VolumePercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                            <DockPanel Margin="0,0,0,0">
+                                                <TextBlock Text="{Binding VolumeText}" Style="{StaticResource BodyMuted}"/>
+                                                <TextBlock Text="{Binding DelayText}" Style="{StaticResource BodyMuted}" HorizontalAlignment="Right"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="3" Text="{Binding StateLabel, StringFormat={}{0}  ›}" HorizontalAlignment="Right" Foreground="{DynamicResource AccentPrimaryLightBrush}" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Devices}" Visibility="{Binding HasNoOutputs, Converter={StaticResource BoolToVisibility}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,12" Visibility="{Binding IsSelectable, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="64"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Background="{DynamicResource AccentSoftFillBrush}" Width="46" Height="46" CornerRadius="23" HorizontalAlignment="Left">
+                                        <Path Data="{Binding IconGeometry}" Stroke="{DynamicResource AccentPrimaryLightBrush}" StrokeThickness="1.8" Width="22" Height="22" Stretch="Uniform"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding TransportLabel}" Style="{StaticResource BodyMuted}"/>
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="2" Style="{StaticResource DeviceSelectButton}" AutomationProperties.Name="{Binding Name}"
+                                              IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <DockPanel Margin="0,14" Visibility="{Binding NoAvailableOutputs, Converter={StaticResource BoolToVisibility}, FallbackValue=Visible}">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Refresh" Command="{Binding RefreshDevicesCommand}"/>
+                        <TextBlock Text="Connect another speaker or headphones to share audio." Style="{StaticResource BodyMuted}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </StackPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>

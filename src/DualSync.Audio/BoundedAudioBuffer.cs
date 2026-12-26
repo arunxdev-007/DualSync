@@ -150,6 +150,22 @@ public sealed class BoundedAudioBuffer : IDisposable
         return true;
     }
 
+    /// <summary>Consumer only. Advance by complete frames without copying or waiting.</summary>
+    internal int DiscardOldestFrames(int count)
+    {
+        if (count <= 0)
+        {
+            return 0;
+        }
+
+        var read = Volatile.Read(ref _readPosition);
+        var available = (Volatile.Read(ref _writePosition) - read) / _bytesPerFrame;
+        var skipped = (int)Math.Min(count, available);
+        Volatile.Write(ref _readPosition, read + skipped * _bytesPerFrame);
+        Interlocked.Add(ref _droppedFrames, skipped);
+        return skipped;
+    }
+
     /// <summary>Copies available complete frames into the destination without waiting.</summary>
     public int TryRead(Span<byte> destination)
     {

@@ -1,27 +1,27 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Base Deep Graphite Surfaces -->
-    <Color x:Key="CanvasDeepColor">#0B0D13</Color>
-    <Color x:Key="CanvasBaseColor">#10131C</Color>
-    <Color x:Key="CanvasElevatedColor">#151925</Color>
+    <Color x:Key="CanvasDeepColor">#090A0C</Color>
+    <Color x:Key="CanvasBaseColor">#181B21</Color>
+    <Color x:Key="CanvasElevatedColor">#21252D</Color>
 
     <!-- Frosted Glass Layers -->
     <Color x:Key="GlassRailColor">#17181B</Color>
-    <Color x:Key="GlassPanelColor">#1C1D20</Color>
-    <Color x:Key="GlassPanelHoverColor">#292B2E</Color>
-    <Color x:Key="GlassPanelRaisedColor">#2B2C30</Color>
-    <Color x:Key="GlassInputColor">#121315</Color>
-    <Color x:Key="GlassChipColor">#22FFFFFF</Color>
+    <Color x:Key="GlassPanelColor">#21252D</Color>
+    <Color x:Key="GlassPanelHoverColor">#303540</Color>
+    <Color x:Key="GlassPanelRaisedColor">#21252D</Color>
+    <Color x:Key="GlassInputColor">#14171D</Color>
+    <Color x:Key="GlassChipColor">#333844</Color>
 
     <!-- Hairline Specular Borders -->
-    <Color x:Key="BorderSubtleColor">#1EFFFFFF</Color>
-    <Color x:Key="BorderStrongColor">#34FFFFFF</Color>
-    <Color x:Key="BorderHairlineColor">#14FFFFFF</Color>
+    <Color x:Key="BorderSubtleColor">#373B46</Color>
+    <Color x:Key="BorderStrongColor">#505767</Color>
+    <Color x:Key="BorderHairlineColor">#343944</Color>
 
     <!-- Typography Colors -->
-    <Color x:Key="TextPrimaryColor">#F4F6FB</Color>
-    <Color x:Key="TextSecondaryColor">#C4C5CA</Color>
-    <Color x:Key="TextMutedColor">#A1A4AC</Color>
+    <Color x:Key="TextPrimaryColor">#F4F5F8</Color>
+    <Color x:Key="TextSecondaryColor">#CED2DD</Color>
+    <Color x:Key="TextMutedColor">#A3ABBC</Color>
 
     <!-- Dynamic Accent Colors (Updated smoothly by ThemeManager) -->
     <Color x:Key="AccentPrimaryColor">#8B5CF6</Color>
@@ -32,16 +32,16 @@
     <Color x:Key="AccentSecondaryGlowColor">#333B82F6</Color>
 
     <!-- Semantic State Colors -->
-    <Color x:Key="SuccessColor">#34D399</Color>
+    <Color x:Key="SuccessColor">#5ED9AE</Color>
     <Color x:Key="SuccessGlowColor">#3034D399</Color>
-    <Color x:Key="WarningColor">#FBBF24</Color>
+    <Color x:Key="WarningColor">#F8C26E</Color>
     <Color x:Key="WarningGlowColor">#30FBBF24</Color>
-    <Color x:Key="DangerColor">#FB7185</Color>
+    <Color x:Key="DangerColor">#FF8896</Color>
     <Color x:Key="DangerGlowColor">#30FB7185</Color>
-    <Color x:Key="InfoColor">#38BDF8</Color>
+    <Color x:Key="InfoColor">#92C9FA</Color>
 
     <!-- Window surface -->
-    <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#111214" />
+    <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#181B21" />
 
     <RadialGradientBrush x:Key="AmbientPrimaryGlowBrush" Center="0.22,0.08" GradientOrigin="0.22,0.08" RadiusX="0.62" RadiusY="0.58">
         <GradientStop Color="#2C8B5CF6" Offset="0.0" />
@@ -66,16 +66,18 @@
     <SolidColorBrush x:Key="LineStrongBrush" Color="{StaticResource BorderStrongColor}" />
     <SolidColorBrush x:Key="HairlineBrush" Color="{StaticResource BorderHairlineColor}" />
 
-    <SolidColorBrush x:Key="GlassBorderBrush" Color="#21FFFFFF" />
+    <SolidColorBrush x:Key="GlassBorderBrush" Color="#363B46" />
 
-    <SolidColorBrush x:Key="GlassSurfaceBrush" Color="#1C1D20" />
+    <SolidColorBrush x:Key="GlassSurfaceBrush" Color="#21252D" />
 
-    <SolidColorBrush x:Key="GlassSurfaceSubtleBrush" Color="#191A1D" />
+    <SolidColorBrush x:Key="GlassSurfaceSubtleBrush" Color="#21252D" />
 
     <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="SecondaryTextBrush" Color="{StaticResource TextSecondaryColor}" />
     <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource TextMutedColor}" />
 
+    <SolidColorBrush x:Key="NavigationTextBrush" Color="#B0B3BA"/>
+    <SolidColorBrush x:Key="AccentInkBrush" Color="#92C9FA"/>
     <!-- Accent Brushes -->
     <SolidColorBrush x:Key="AccentPrimaryBrush" Color="{StaticResource AccentPrimaryColor}" />
     <SolidColorBrush x:Key="AccentPrimaryLightBrush" Color="{StaticResource AccentPrimaryLightColor}" />

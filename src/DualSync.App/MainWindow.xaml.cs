@@ -67,7 +67,6 @@ public partial class MainWindow : System.Windows.Window, IDisposable
         _viewModel.NotificationRaised += OnNotificationRaised;
         _services.RoutingEngine.OutputFailed += OnOutputFailed;
         _services.RoutingEngine.Faulted += OnRoutingFaulted;
-        LaunchSplash.SequenceCompleted += OnLaunchSequenceCompleted;
 
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -93,7 +92,6 @@ public partial class MainWindow : System.Windows.Window, IDisposable
         _viewModel.NotificationRaised -= OnNotificationRaised;
         _services.RoutingEngine.OutputFailed -= OnOutputFailed;
         _services.RoutingEngine.Faulted -= OnRoutingFaulted;
-        LaunchSplash.SequenceCompleted -= OnLaunchSequenceCompleted;
         _tray.RestoreRequested -= OnTrayRestoreRequested;
         _tray.ToggleRoutingRequested -= OnTrayToggleRoutingRequested;
         _tray.ExitRequested -= OnTrayExitRequested;
@@ -103,9 +101,12 @@ public partial class MainWindow : System.Windows.Window, IDisposable
 
     private void OnShellSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        var compact = args.NewSize.Width < 1030;
-        SidebarColumn.Width = new GridLength(compact ? 174 : 214);
-        ShellGrid.Margin = new Thickness(0);
+        var compact = args.NewSize.Width < 980;
+        Rail.Width = new GridLength(compact ? 70 : 188);
+        BrandName.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        Brand.Margin = new Thickness(compact ? 17 : 23, 0, 0, 0);
+        Dispatcher.InvokeAsync(() => UpdateNavSelection(_viewModel.CurrentSection, false),
+            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void OnShellVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args) =>
@@ -138,15 +139,7 @@ public partial class MainWindow : System.Windows.Window, IDisposable
         UpdateNavSelection(_viewModel.CurrentSection, animate: false);
         PlayStatusDotPulse();
 
-        // Run launch animation concurrently — never delays InitializeAsync().
-        if (!MotionSettings.IsReducedMotion)
-        {
-            LaunchSplash.Play();
-        }
-        else
-        {
-            OverviewPage.PlayEntrance();
-        }
+        OverviewPage.PlayEntrance();
 
         try
         {
@@ -171,25 +164,21 @@ public partial class MainWindow : System.Windows.Window, IDisposable
         }
     }
 
-    private void OnLaunchSequenceCompleted(object? sender, EventArgs e)
-    {
-        // Sidebar slides gently into position as dashboard reveals.
-        if (!MotionSettings.IsReducedMotion)
-        {
-            SidebarShift.BeginAnimation(
-                TranslateTransform.XProperty,
-                new DoubleAnimation(-14.0, 0.0, TimeSpan.FromMilliseconds(360))
-                {
-                    EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
-                });
-        }
+    private void MinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
 
-        OverviewPage.PlayEntrance();
-        UpdateNavSelection(_viewModel.CurrentSection, animate: false);
+    private void MaximizeWindow(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
     }
+
+    private void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
+        var maximized = WindowState == WindowState.Maximized;
+        MaximizeControl.Content = maximized ? "\uE923" : "\uE922";
+        ShellGrid.Margin = new Thickness(maximized ? 7 : 0);
         UpdateDashboardActivity();
     }
 
@@ -214,7 +203,8 @@ public partial class MainWindow : System.Windows.Window, IDisposable
         }
         else if (e.Key == Key.Escape)
         {
-            ToastHost.DismissAll();
+            if (_viewModel.CurrentSection == MainSection.Overview && OverviewPage.GoBack()) e.Handled = true;
+            else ToastHost.DismissAll();
         }
     }
 
@@ -280,7 +270,7 @@ public partial class MainWindow : System.Windows.Window, IDisposable
 
         var tcs = new TaskCompletionSource();
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
-        var fade = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease };
+        var fade = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
         fade.Completed += (_, _) =>
         {
             MotionSettings.IsWindowActive = false;
@@ -294,8 +284,8 @@ public partial class MainWindow : System.Windows.Window, IDisposable
             tcs.TrySetResult();
         };
         WindowRoot.BeginAnimation(OpacityProperty, fade);
-        WindowScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, 0.96, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
-        WindowScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, 0.96, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
+        WindowScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, 0.989, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
+        WindowScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, 0.989, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
         return tcs.Task;
     }
 
@@ -325,17 +315,18 @@ public partial class MainWindow : System.Windows.Window, IDisposable
 
         var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
         WindowRoot.Opacity = 0.0;
-        WindowScale.ScaleX = 0.96;
-        WindowScale.ScaleY = 0.96;
-        WindowRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-        WindowScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
-        WindowScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+        WindowScale.ScaleX = 0.989;
+        WindowScale.ScaleY = 0.989;
+        WindowRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(MotionSettings.Accent)) { EasingFunction = ease });
+        WindowScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.989, 1.0, TimeSpan.FromMilliseconds(MotionSettings.Accent)) { EasingFunction = ease });
+        WindowScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.989, 1.0, TimeSpan.FromMilliseconds(MotionSettings.Accent)) { EasingFunction = ease });
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(MainWindowViewModel.CurrentSection))
         {
+            if (_viewModel.CurrentSection != MainSection.Overview) OverviewPage.LeaveOverview();
             _pageTransitions.TransitionTo(_viewModel.CurrentSection);
             UpdateNavSelection(_viewModel.CurrentSection, animate: MotionSettings.IsWindowActive);
             if (MotionSettings.IsWindowActive && _viewModel.CurrentSection == MainSection.Devices)
@@ -361,35 +352,29 @@ public partial class MainWindow : System.Windows.Window, IDisposable
         foreach (var (key, btn) in _navButtons)
         {
             var isActive = key == section;
-            btn.Foreground = isActive
-                ? (System.Windows.Media.Brush)FindResource("TextBrush")
-                : (System.Windows.Media.Brush)FindResource("SecondaryTextBrush");
+            btn.Background = isActive ? (System.Windows.Media.Brush)FindResource("AccentSoftFillBrush") : System.Windows.Media.Brushes.Transparent;
+            btn.Foreground = isActive ? System.Windows.Media.Brushes.White : (System.Windows.Media.Brush)FindResource("NavigationTextBrush");
         }
 
         if (_navButtons.TryGetValue(section, out var activeBtn))
         {
-            PageTransitions.MoveSidebarIndicator(NavActivePill, activeBtn, NavContainer, animate);
+            PageTransitions.MoveNavigationIndicator(NavActivePill, activeBtn, NavContainer, animate);
         }
     }
 
+    private bool _showingRecovery;
+
     private void PlayStatusDotPulse()
     {
-        if (!MotionSettings.IsWindowActive || MotionSettings.IsReducedMotion ||
-            _viewModel.RoutingState is not (DualSync.Audio.AudioRoutingState.Running or DualSync.Audio.AudioRoutingState.Recovering))
-        {
-            StatusDot.BeginAnimation(OpacityProperty, null);
-            StatusDot.Opacity = 1.0;
-            return;
-        }
-
-        var speed = _viewModel.IsRecovering ? 0.55 : 1.4;
-        var pulse = new DoubleAnimation(1.0, 0.35, TimeSpan.FromSeconds(speed))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-        };
-        StatusDot.BeginAnimation(OpacityProperty, pulse);
+        var recovering = MotionSettings.CanAnimate && _viewModel.IsRecovering;
+        if (recovering == _showingRecovery) return;
+        _showingRecovery = recovering;
+        StatusDot.BeginAnimation(OpacityProperty, recovering
+            ? new DoubleAnimation(1, 0.38, TimeSpan.FromMilliseconds(380))
+            {
+                AutoReverse = true, FillBehavior = FillBehavior.Stop,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            } : null);
     }
 
     private void OnRefreshButtonClicked(object sender, RoutedEventArgs e)

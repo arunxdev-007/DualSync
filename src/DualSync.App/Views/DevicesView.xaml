@@ -21,7 +21,7 @@
             <!-- Wireless Discovery Radar Indicator -->
             <Grid DockPanel.Dock="Right" Width="56" Height="56" VerticalAlignment="Center" Margin="12,0,0,0"
                   ToolTip="Audio endpoint discovery">
-                <Ellipse x:Name="RadarRing1" Stroke="{DynamicResource AccentPrimaryLightBrush}" StrokeThickness="1.2"
+                <Ellipse x:Name="RadarRing1" Stroke="{DynamicResource AccentInkBrush}" StrokeThickness="1.2"
                          Width="28" Height="28" Opacity="0" RenderTransformOrigin="0.5,0.5" />
                 <Ellipse x:Name="RadarRing2" Stroke="{DynamicResource AccentSecondaryLightBrush}" StrokeThickness="1.2"
                          Width="28" Height="28" Opacity="0" RenderTransformOrigin="0.5,0.5" />
@@ -29,9 +29,9 @@
                         Width="38" Height="38" Padding="0"
                         Style="{StaticResource SecondaryButton}"
                         Click="OnScanClicked"
-                        ToolTip="Scan for devices">
+                        AutomationProperties.Name="Scan for devices" ToolTip="Scan for devices">
                     <Path Data="{x:Static controls:StatusIcons.Bluetooth}"
-                          Stroke="{DynamicResource AccentPrimaryLightBrush}"
+                          Stroke="{DynamicResource AccentInkBrush}"
                           StrokeThickness="1.8"
                           StrokeStartLineCap="Round"
                           StrokeEndLineCap="Round"
@@ -83,15 +83,15 @@
                                 <!-- Icon with optional subtle glow for Bluetooth / Selected -->
                                 <Grid Width="42" Height="42" HorizontalAlignment="Left">
                                     <Ellipse x:Name="ArrivalRing"
-                                             Stroke="{DynamicResource AccentPrimaryLightBrush}"
+                                             Stroke="{DynamicResource AccentInkBrush}"
                                              StrokeThickness="1.2"
                                              Opacity="0"
                                              Loaded="OnDeviceRingLoaded" />
                                     <Border CornerRadius="13" BorderThickness="1">
                                         <Border.Style>
                                             <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#1EFFFFFF" />
-                                                <Setter Property="BorderBrush" Value="#24FFFFFF" />
+                                                <Setter Property="Background" Value="#10202734" />
+                                                <Setter Property="BorderBrush" Value="#13202734" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsBluetooth}" Value="True">
                                                         <Setter Property="Background" Value="{StaticResource InfoSoftBrush}" />
@@ -148,8 +148,8 @@
                                         CornerRadius="10" Padding="10,4" BorderThickness="1">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#18FFFFFF" />
-                                            <Setter Property="BorderBrush" Value="#20FFFFFF" />
+                                            <Setter Property="Background" Value="#0c202734" />
+                                            <Setter Property="BorderBrush" Value="#11202734" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsDefault}" Value="True">
                                                     <Setter Property="Background" Value="{StaticResource InfoSoftBrush}" />
@@ -180,7 +180,7 @@
                                 </Border>
 
                                 <!-- Animated Add Output / Selected Button -->
-                                <CheckBox Grid.Column="3"
+                                <CheckBox Grid.Column="3" AutomationProperties.Name="{Binding Name}"
                                           Style="{StaticResource DeviceSelectButton}"
                                           Visibility="{Binding IsSelectable, Converter={StaticResource BoolToVisibility}}"
                                           IsChecked="{Binding IsSelected, Mode=TwoWay}"

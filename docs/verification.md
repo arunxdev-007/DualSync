@@ -1,5 +1,17 @@
 # DualSync verification record
 
+## Desktop animation upgrade • Windows x64
+
+**Phase 1 remains OPEN.** The Windows Release app opened and responded with the saved Electric Violet preference. No physical duplication, synchronization or disconnect test was performed in this pass.
+
+- `dotnet build DualSync.sln -c Release --no-restore` and `dotnet build DualSync.Unix.sln -c Release --no-restore` completed on Windows with zero warnings and errors. The Unix build here covers managed code only. Native helpers and playback require their own operating systems.
+- `dotnet test tests/DualSync.<suite>.Tests -c Release --no-build --no-restore` ran for Core (8 passed), Audio (34), Devices (9), Infrastructure (4), Platform.Windows (6 passed, 6 skipped) and Desktop (7). Total 68 passed, 0 failed, 6 opt-in skips, no Application Control blocks. The skipped cases cover hotplug, two cancellation scenarios, active and observed routes, and capture with playing audio.
+- `dotnet run -c Release --project tools/DualSync.DisplayCheck --no-restore -- --motion --preview` exercised six pages, 30 rapid navigation changes, four accents, reset and the map. Simulated inputs covered output identity, isolated volume change, back during opening, device removal, silence and 50 reduced-motion cycles. The isolated output test uses a fake settings writer. It does not drive a speaker.
+- `dotnet run --project tools/DualSync.DisplayCheck -c Release --no-build` passed 120 detached page renders (six views, four palettes and five scales from 100% through 200%) with device control bounds checked separately. This is simulated scaling.
+- The final hidden WPF host measured 292 composition intervals, median 6.9 ms, 95th percentile 21.0 ms and 19 intervals over 16.7 ms. The initial Debug sample had 245 intervals, median 7.0 ms and 95th percentile 21.0 ms. Different runs varied substantially. These callbacks do not measure displayed frame rate or establish a performance improvement.
+
+Outstanding checks include physical 60/120 Hz frame pacing and memory under load, assistive technology, monitor changes, background routing through tray restore, additional-output loss, changed IDs, and audible playback with the current build on each platform. Older hardware results below apply only to their respective builds.
+
 ## Windows x64 • 25 December 2026
 
 **Phase 1 remains OPEN.** The Debug solution compiled with zero warnings and errors. The WPF window opened after the input meter binding fix. Overview identified Realtek speakers as primary. Devices showed OnePlus Nord Buds 3r as primary after connection and refresh.

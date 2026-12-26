@@ -8,7 +8,7 @@ using DualSync.App.Animations;
 namespace DualSync.App.Controls;
 
 /// <summary>
-/// Apple-inspired animated toggle switch with a 220 ms spring slide and subtle thumb stretch.
+/// Move the thumb without disturbing its neighboring label.
 /// Inherits from ToggleButton so standard TwoWay IsChecked bindings and keyboard input work naturally.
 /// </summary>
 public sealed class ToggleSwitch : ToggleButton
@@ -31,24 +31,20 @@ public sealed class ToggleSwitch : ToggleButton
         Cursor = System.Windows.Input.Cursors.Hand;
         Focusable = true;
         ButtonAnimations.SetEnableTactilePress(this, true);
-        Loaded += (_, _) => ApplyVisualState(animate: false);
+        Loaded += (_, _) =>
+        {
+            MotionSettings.Changed += OnPolicyChanged;
+            ApplyVisualState(false);
+        };
+        Unloaded += (_, _) => MotionSettings.Changed -= OnPolicyChanged;
         Checked += (_, _) => ApplyVisualState(animate: true);
         Unchecked += (_, _) => ApplyVisualState(animate: true);
 
     }
 
-    protected override void OnClick()
+    private void OnPolicyChanged(object? sender, EventArgs e)
     {
-        base.OnClick();
-        if (MotionSettings.IsReducedMotion || Parent is not DockPanel row) return;
-        if (row.Children.OfType<StackPanel>().FirstOrDefault() is not { } label) return;
-        var slide = DeviceAnimations.EnsureTranslateTransform(label);
-        slide.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(IsChecked == true ? -3 : 3, 0, TimeSpan.FromMilliseconds(245))
-            {
-                EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop
-            });
+        if (!MotionSettings.CanAnimate) ApplyVisualState(false);
     }
 
     public override void OnApplyTemplate()
@@ -83,7 +79,7 @@ public sealed class ToggleSwitch : ToggleButton
         var targetX = isOn ? 20.0 : 0.0;
         var targetOpacity = isOn ? 1.0 : 0.0;
 
-        if (!animate || MotionSettings.IsReducedMotion)
+        if (!animate || !MotionSettings.CanAnimate)
         {
             _thumbTranslate.BeginAnimation(TranslateTransform.XProperty, null);
             _thumbScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
@@ -94,8 +90,8 @@ public sealed class ToggleSwitch : ToggleButton
             return;
         }
 
-        var duration = TimeSpan.FromMilliseconds(220);
-        var spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 };
+        var duration = TimeSpan.FromMilliseconds(MotionSettings.Switch);
+        var spring = new CubicEase { EasingMode = EasingMode.EaseOut };
 
         _thumbTranslate.BeginAnimation(
             TranslateTransform.XProperty,
@@ -104,7 +100,7 @@ public sealed class ToggleSwitch : ToggleButton
 
         _activeFill.BeginAnimation(
             OpacityProperty,
-            new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(180))
+            new DoubleAnimation(targetOpacity, duration)
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             },
@@ -113,9 +109,9 @@ public sealed class ToggleSwitch : ToggleButton
         // Subtle Apple Control Center squash-and-stretch during the slide.
         var stretch = new DoubleAnimationUsingKeyFrames();
         stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.18, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(75)),
+        stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.06, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(75)),
             new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-        stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)),
+        stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(MotionSettings.Switch)),
             new CubicEase { EasingMode = EasingMode.EaseOut }));
         _thumbScale.BeginAnimation(ScaleTransform.ScaleXProperty, stretch, HandoffBehavior.SnapshotAndReplace);
 

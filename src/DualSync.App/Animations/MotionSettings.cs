@@ -8,6 +8,18 @@ namespace DualSync.App.Animations;
 /// </summary>
 public static class MotionSettings
 {
+    // Milliseconds. Keep direct manipulation independent from presentation timing.
+    public const int Press = 70;
+    public const int Hover = 100;
+    public const int Reset = 140;
+    public const int Switch = 160;
+    public const int Accent = 180;
+    public const int Navigate = 200;
+    public const int Portrait = 320;
+    public const int OpenDevice = 380;
+    public const int ReturnDevice = 280;
+    public static bool CanAnimate => IsWindowActive && !IsReducedMotion;
+
     private static bool _userReducedMotion;
     private static bool _windowActive = true;
 

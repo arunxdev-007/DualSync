@@ -24,7 +24,7 @@ public static class ButtonAnimations
             "PressScale",
             typeof(double),
             typeof(ButtonAnimations),
-            new PropertyMetadata(0.965));
+            new PropertyMetadata(0.98));
 
     public static bool GetEnableTactilePress(DependencyObject element)
     {
@@ -88,8 +88,8 @@ public static class ButtonAnimations
         element.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
         var scale = DeviceAnimations.EnsureScaleTransform(element);
         var current = scale.ScaleX;
-        scale.ScaleX = scale.ScaleY = MotionSettings.IsReducedMotion ? 1 : target;
-        var motion = MotionSettings.IsReducedMotion ? null : new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(ms))
+        scale.ScaleX = scale.ScaleY = !MotionSettings.CanAnimate ? 1 : target;
+        var motion = !MotionSettings.CanAnimate ? null : new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(ms))
         {
             EasingFunction = ease, FillBehavior = FillBehavior.Stop
         };
@@ -100,7 +100,7 @@ public static class ButtonAnimations
     private static void Press(FrameworkElement item)
     {
         if (item.IsEnabled)
-            AnimateScale(item, GetPressScale(item), 82, new CubicEase { EasingMode = EasingMode.EaseOut });
+            AnimateScale(item, Math.Max(0.98, GetPressScale(item)), MotionSettings.Press, new CubicEase { EasingMode = EasingMode.EaseOut });
     }
 
     private static void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -119,41 +119,35 @@ public static class ButtonAnimations
 
     private static void OnRelease(object sender, EventArgs e)
     {
-        AnimateScale((FrameworkElement)sender, 1, 255,
-            new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.32 });
+        AnimateScale((FrameworkElement)sender, 1, MotionSettings.Reset,
+            new CubicEase { EasingMode = EasingMode.EaseOut });
     }
 
     private static void OnHover(object sender, System.Windows.Input.MouseEventArgs e)
     {
         var item = (FrameworkElement)sender;
         if (!item.IsMouseOver) OnRelease(sender, e);
-        var translate = DeviceAnimations.EnsureTranslateTransform(item);
-        if (MotionSettings.IsReducedMotion)
+        // Keep the target and its hit area still. Highlight only its template content.
+        if (item is System.Windows.Controls.Control { } control &&
+            VisualTreeHelper.GetChildrenCount(control) > 0 &&
+            VisualTreeHelper.GetChild(control, 0) is FrameworkElement face && face.IsEnabled)
         {
-            translate.BeginAnimation(TranslateTransform.YProperty, null);
-            translate.Y = 0;
-            return;
+            var from = face.Opacity;
+            face.BeginAnimation(UIElement.OpacityProperty, MotionSettings.CanAnimate
+                ? new DoubleAnimation { From = from, Duration = TimeSpan.FromMilliseconds(MotionSettings.Hover), FillBehavior = FillBehavior.Stop } : null);
         }
-        var from = translate.Y;
-        translate.Y = item.IsMouseOver ? -1 : 0;
-        translate.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(from, translate.Y, TimeSpan.FromMilliseconds(155))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop
-            });
     }
 
     private static void OnClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement item || MotionSettings.IsReducedMotion || !item.IsVisible) return;
+        if (sender is not FrameworkElement item || !MotionSettings.CanAnimate || !item.IsVisible) return;
         var layer = AdornerLayer.GetAdornerLayer(item);
         if (layer is null) return;
         var origin = item.IsMouseOver ? Mouse.GetPosition(item) :
             new System.Windows.Point(item.ActualWidth / 2, item.ActualHeight / 2);
         var light = new ClickLight(item, origin);
         layer.Add(light);
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(360))
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(MotionSettings.Switch))
         {
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
         };

@@ -32,8 +32,8 @@ internal static class Program
         var liveAction = (Button)live.FindName("RoutingActionButton");
         foreach (var scale in new[] { 1.0, 1.25, 1.5, 1.75, 2.0 })
         {
-            var width = Math.Clamp(1600 / scale, 800, 1220);
-            var area = new Size(width - (width < 1030 ? 174 : 214) - 62, Math.Min(660, 1080 / scale - 120));
+            var width = Math.Clamp(1600 / scale, 810, 1160);
+            var area = new Size(width - 62, Math.Min(660, 1080 / scale - 120));
             foreach (var palette in ThemeManager.Palettes)
             {
                 ThemeManager.ApplyTheme(palette.Id, animate: false, persist: false);
@@ -45,9 +45,17 @@ internal static class Program
                 foreach (var root in roots)
                 {
                     VisualTreeHelper.SetRootDpi(root, new DpiScale(scale, scale));
+                    if (root.Child is SynchronizationView)
+                    {
+                        root.DataContext = new SyncPreview();
+                        continue;
+                    }
                     root.DataContext = new
                     {
-                        ToggleRoutingText = "Start routing",
+                        DashboardAction = "Choose outputs",
+                        SourceTitle = "Headphones",
+                        SourceDetail = "OnePlus Nord Buds 3r",
+                        IsHeadphoneOutput = true,
                         HasNoOutputs = true,
                         InputPeak = 0.45f,
                         CaptureFormatText = "48 kHz stereo float",
@@ -75,6 +83,22 @@ internal static class Program
                             throw new InvalidOperationException($"{root.Child.GetType().Name} {control.Content} outside {area.Width} at {x}");
                     }
                 }
+                var dashboard = (DashboardView)pages[0];
+                var output = new DualSync.App.ViewModels.OutputRouteViewModel(
+                    new DualSync.Audio.AudioOutputStatus("preview", "Speakers (Realtek High Definition Audio with a very long device name)",
+                        DualSync.Audio.AudioOutputWorkerState.Running, new(), null, default),
+                    (_, _) => throw new InvalidOperationException("Rendering changed audio settings."));
+                dashboard.ShowOutput(output, action);
+                roots[0].Measure(area);
+                roots[0].Arrange(new Rect(area));
+                roots[0].UpdateLayout();
+                var detail = (Grid)dashboard.FindName("Detail");
+                var controls = (FrameworkElement)dashboard.FindName("DetailControls");
+                var point = controls.TranslatePoint(default, detail);
+                if (controls.ActualWidth < 200 || point.Y < 0 || point.Y + controls.ActualHeight > detail.ActualHeight + 1 ||
+                    point.X + controls.ActualWidth > detail.ActualWidth + 1)
+                    throw new InvalidOperationException($"Device controls clipped at {scale:P0}.");
+                dashboard.GoBack();
                 if (action.ActualWidth < 140 || action.Background is not SolidColorBrush brush ||
                     brush.Color != palette.PrimaryLight)
                     throw new InvalidOperationException($"Action failed for {palette.Id}");
@@ -93,4 +117,17 @@ internal static class Program
             foreach (var descendant in Descendants(child)) yield return descendant;
         }
     }
+}
+
+internal sealed class SyncPreview
+{
+    public int SpeakerDelay { get; set; } = 150;
+    public bool HasNoOutputs { get; init; } = true;
+    public bool IsStopped { get; init; } = true;
+    public bool IsRouting { get; init; }
+    public bool CanPlayPair { get; init; } = true;
+    public bool PlayingPair { get; init; }
+    public string PairMessage { get; init; } = "Choose a local file or play test tones.";
+    public string PrimaryDeviceName { get; init; } = "Speakers (Realtek Audio)";
+    public string OutputSummary { get; init; } = "Headphones (OnePlus Nord Buds 3r)";
 }

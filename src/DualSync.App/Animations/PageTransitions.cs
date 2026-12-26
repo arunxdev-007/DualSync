@@ -122,21 +122,14 @@ public sealed class PageTransitions
         // On reversal, start from the currently rendered position instead of snapping back.
         var reversing = incoming.Visibility == Visibility.Visible;
         var direction = outgoing is null || FindKey(outgoing) < nextSection ? 1 : -1;
-        var (x, y, zoom, duration) = nextSection switch
-        {
-            MainSection.Overview => (0d, 4d, 0.978, 340),
-            MainSection.Devices => (22d, 0d, 1d, 290),
-            MainSection.Synchronization => (0d, 15d, 0.993, 310),
-            MainSection.Profiles => (-14d, 6d, 1d, 300),
-            MainSection.Diagnostics => (0d, -9d, 1d, 235),
-            MainSection.Settings => (10d, 8d, 0.99, 320),
-            _ => (0d, 8d, 1d, 260)
-        };
+        // One direction across the tab strip. The content itself keeps its scale.
+        const double x = 8;
+        const int duration = MotionSettings.Navigate;
 
         if (outgoing is not null)
         {
             System.Windows.Controls.Panel.SetZIndex(outgoing, 0);
-            var exit = new DoubleAnimation(outgoing.Opacity, 0, TimeSpan.FromMilliseconds(125))
+            var exit = new DoubleAnimation(outgoing.Opacity, 0, TimeSpan.FromMilliseconds(MotionSettings.Hover))
             {
                 EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
             };
@@ -148,45 +141,18 @@ public sealed class PageTransitions
             };
             outgoing.BeginAnimation(UIElement.OpacityProperty, exit);
             var drift = DeviceAnimations.EnsureTranslateTransform(outgoing);
-            drift.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(drift.Y, -7 * direction, TimeSpan.FromMilliseconds(145)));
+            drift.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(drift.X, -4 * direction, TimeSpan.FromMilliseconds(MotionSettings.Hover)));
         }
 
         System.Windows.Controls.Panel.SetZIndex(incoming, 1);
         var shift = DeviceAnimations.EnsureTranslateTransform(incoming);
-        var scale = DeviceAnimations.EnsureScaleTransform(incoming);
         var startX = reversing ? shift.X : x * direction;
-        var startY = reversing ? shift.Y : y;
-        var startZoom = reversing ? scale.ScaleX : zoom;
         var opacity = reversing ? incoming.Opacity : 0;
         ResetVisual(incoming);
         incoming.Visibility = Visibility.Visible;
-        incoming.BeginAnimation(UIElement.OpacityProperty, Settle(opacity, 1, 190));
+        incoming.BeginAnimation(UIElement.OpacityProperty, Settle(opacity, 1, MotionSettings.Switch));
         shift.BeginAnimation(TranslateTransform.XProperty, Settle(startX, 0, duration));
-        shift.BeginAnimation(TranslateTransform.YProperty, Settle(startY, 0, duration));
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Settle(startZoom, 1, duration));
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Settle(startZoom, 1, duration));
-
-        if (!reversing && _headers[nextSection] is { } title)
-        {
-            ResetVisual(title);
-            var headerMotion = DeviceAnimations.EnsureTranslateTransform(title);
-            headerMotion.BeginAnimation(TranslateTransform.XProperty, Settle(-x * direction * 0.55, 0, 255));
-            headerMotion.BeginAnimation(TranslateTransform.YProperty, Settle(-y * 0.5, 0, 255));
-            // Cards trail the heading in reading order. Skip rows above the restored viewport.
-            if (title.Parent is StackPanel stack && _scrollers[nextSection]?.VerticalOffset is not > 1)
-            {
-                var index = 0;
-                foreach (var card in stack.Children.OfType<FrameworkElement>())
-                {
-                    if (card == title || card.Visibility != Visibility.Visible) continue;
-                    var offset = DeviceAnimations.EnsureTranslateTransform(card);
-                    var distance = Math.Min(16, 5 + 3 * index);
-                    offset.BeginAnimation(TranslateTransform.YProperty, Settle(distance, 0, 260 + index * 26));
-                    if (++index >= 5) break;
-                }
-            }
-        }
     }
 
     private static DoubleAnimation Settle(double from, double to, int milliseconds) =>
@@ -196,7 +162,7 @@ public sealed class PageTransitions
             FillBehavior = FillBehavior.Stop
         };
 
-    public static void MoveSidebarIndicator(
+    public static void MoveNavigationIndicator(
         FrameworkElement indicator,
         FrameworkElement activeNavItem,
         FrameworkElement relativeContainer,
@@ -211,35 +177,13 @@ public sealed class PageTransitions
             return;
         }
 
-        // The button can be compressed by a pointer press. Its center stays anchored.
-        var center = activeNavItem.TranslatePoint(new System.Windows.Point(0, activeNavItem.ActualHeight / 2), relativeContainer);
-        var targetY = center.Y - activeNavItem.ActualHeight / 2 - DeviceAnimations.EnsureTranslateTransform(activeNavItem).Y;
-        var targetHeight = activeNavItem.ActualHeight;
-
-        var indicatorTranslate = DeviceAnimations.EnsureTranslateTransform(indicator);
-        if (!animate || MotionSettings.IsReducedMotion)
-        {
-            indicatorTranslate.BeginAnimation(TranslateTransform.YProperty, null);
-            indicator.BeginAnimation(FrameworkElement.HeightProperty, null);
-            indicatorTranslate.Y = targetY;
-            if (targetHeight > 0)
-            {
-                indicator.Height = targetHeight;
-            }
-            return;
-        }
-
-        var duration = TimeSpan.FromMilliseconds(Math.Clamp(195 + Math.Abs(targetY - indicatorTranslate.Y) * 0.42, 190, 315));
-        var spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.12 };
-        indicatorTranslate.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(targetY, duration) { EasingFunction = spring },
-            HandoffBehavior.SnapshotAndReplace);
-        if (targetHeight > 0)
-        {
-            indicator.BeginAnimation(FrameworkElement.HeightProperty,
-                new DoubleAnimation(targetHeight, duration) { EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut } },
-                HandoffBehavior.SnapshotAndReplace);
-        }
+        var slot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(activeNavItem);
+        var target = slot.Top + (slot.Height - indicator.Height) / 2;
+        var offset = DeviceAnimations.EnsureTranslateTransform(indicator);
+        var from = offset.Y;
+        offset.Y = target;
+        offset.BeginAnimation(TranslateTransform.YProperty, animate && !MotionSettings.IsReducedMotion
+            ? Settle(from, target, MotionSettings.Navigate) : null);
     }
 
     private MainSection? FindKey(FrameworkElement element)

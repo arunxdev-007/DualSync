@@ -9,6 +9,42 @@ public sealed class AudioRoutingEngineTests
     private static readonly AudioFormat TestFormat = AudioFormat.NormalizedLoopback;
 
     [Fact]
+    public async Task ExplicitSourceSurvivesReplacementAndNeverFollowsDefault()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var capture = new FakeCaptureService(TestFormat) { DefaultId = "virtual" };
+        await using var engine = new AudioRoutingEngine(capture, new FakeOutputWorkerFactory(),
+            resolveDefault: _ => Task.FromResult<string?>("speakers"));
+        await engine.StartFromEndpointAsync("virtual", token);
+        await engine.AddOutputAsync("speakers", cancellationToken: token);
+        await engine.AddOutputAsync("buds", cancellationToken: token);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            engine.AddOutputAsync("VIRTUAL", cancellationToken: token));
+        await engine.CheckDefaultAsync(engine.CaptureGeneration, "buds", token);
+        Assert.Equal(1, capture.StartCount);
+        await engine.ReplaceCaptureAsync(token);
+        Assert.Equal(2, capture.ExplicitStarts);
+        Assert.Equal("virtual", engine.CaptureEndpointId);
+        Assert.Equal(2, engine.Outputs.Count);
+        await engine.StopAsync(token);
+        capture.DefaultId = "speakers";
+        await engine.StartAsync(token);
+        Assert.Equal("speakers", engine.CaptureEndpointId);
+        Assert.Equal(2, capture.ExplicitStarts);
+    }
+
+    [Fact]
+    public async Task RejectsWrongCaptureSourceAndCleansUp()
+    {
+        var capture = new FakeCaptureService(TestFormat);
+        await using var engine = new AudioRoutingEngine(capture, new FakeOutputWorkerFactory());
+        await Assert.ThrowsAsync<IOException>(() =>
+            engine.StartFromEndpointAsync("virtual", TestContext.Current.CancellationToken));
+        Assert.Equal(0, capture.ActiveSessionCount);
+        Assert.Null(engine.CaptureEndpointId);
+    }
+
+    [Fact]
     public async Task FansOneCaptureIntoIndependentOutputWorkers()
     {
         var captureService = new FakeCaptureService(TestFormat);
@@ -379,6 +415,14 @@ public sealed class AudioRoutingEngineTests
         public string DefaultId { get; set; } = "default";
         public int FailNextStarts { get; set; }
         public Func<int, CancellationToken, Task>? BeforeStart { get; set; }
+
+        public int ExplicitStarts { get; private set; }
+        public Task<IAudioLoopbackCaptureSession> StartEndpointAsync(string endpointId, CancellationToken cancellationToken)
+        {
+            Assert.Equal("virtual", endpointId);
+            ExplicitStarts++;
+            return StartDefaultEndpointAsync(cancellationToken);
+        }
 
         public async Task<IAudioLoopbackCaptureSession> StartDefaultEndpointAsync(CancellationToken cancellationToken = default)
         {

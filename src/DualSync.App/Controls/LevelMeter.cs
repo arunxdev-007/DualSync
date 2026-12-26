@@ -58,25 +58,30 @@ public sealed class LevelMeter : FrameworkElement
         MinWidth = 40;
         Loaded += (_, _) =>
         {
+            MotionSettings.Changed += OnPolicyChanged;
+            ThemeManager.ThemeChanged += OnThemeChanged;
             RebuildBrushes();
             EnsureRenderLoop();
         };
-        Unloaded += (_, _) => StopRenderLoop();
-        IsVisibleChanged += (_, _) =>
+        Unloaded += (_, _) =>
         {
-            if (IsVisible) EnsureRenderLoop();
-            else StopRenderLoop();
+            MotionSettings.Changed -= OnPolicyChanged;
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            StopRenderLoop();
         };
-        MotionSettings.Changed += (_, _) =>
-        {
-            if (MotionSettings.IsWindowActive && IsVisible) EnsureRenderLoop();
-            else StopRenderLoop();
-        };
-        ThemeManager.ThemeChanged += (_, _) =>
-        {
-            RebuildBrushes();
-            InvalidateVisual();
-        };
+        IsVisibleChanged += (_, _) => OnPolicyChanged(this, EventArgs.Empty);
+    }
+
+    private void OnPolicyChanged(object? sender, EventArgs e)
+    {
+        if (MotionSettings.IsWindowActive && IsVisible) EnsureRenderLoop();
+        else StopRenderLoop();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        RebuildBrushes();
+        InvalidateVisual();
     }
 
     public double Level
@@ -120,11 +125,11 @@ public sealed class LevelMeter : FrameworkElement
         gradient.Freeze();
         _fillBrush = gradient;
 
-        var track = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+        var track = new SolidColorBrush(Color.FromRgb(0xDE, 0xE1, 0xE6));
         track.Freeze();
         _trackBrush = track;
 
-        var peakBrush = new SolidColorBrush(Color.FromArgb(0xCC, 0xF4, 0xF6, 0xFB));
+        var peakBrush = new SolidColorBrush(Color.FromRgb(0x44, 0x49, 0x53));
         peakBrush.Freeze();
         _peakPen = new Pen(peakBrush, 1.5);
         _peakPen.Freeze();
@@ -185,6 +190,8 @@ public sealed class LevelMeter : FrameworkElement
 
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         var dt = Math.Clamp((now - _lastTicks) / (double)System.Diagnostics.Stopwatch.Frequency, 0.001, 0.08);
+        // Keep the measured level readable without continuous motion.
+        if (MotionSettings.IsReducedMotion && now - _lastTicks < System.Diagnostics.Stopwatch.Frequency / 5) return;
         _lastTicks = now;
 
         var raw = IsMuted || !IsActive
@@ -192,6 +199,11 @@ public sealed class LevelMeter : FrameworkElement
             : Math.Clamp(_levelProvider?.Invoke() ?? Level, 0.0, 1.0);
 
         // Fast attack, natural exponential decay during silence.
+        if (raw < 0.002 && _smoothedLevel == 0 && _peakHold == 0)
+        {
+            if (!IsActive) StopRenderLoop();
+            return;
+        }
         if (raw >= _smoothedLevel)
         {
             var attack = Math.Min(1.0, dt * 28.0);
