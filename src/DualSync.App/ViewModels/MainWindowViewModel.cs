@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using DualSync.App.Animations;
@@ -340,7 +341,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string ApplicationVersion => _services.GetType().Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+    public string ApplicationVersion { get; } = typeof(MainWindowViewModel).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
 
     public MainSection CurrentSection
     {

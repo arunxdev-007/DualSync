@@ -101,7 +101,7 @@ Still required:
 **Release acceptance: OPEN**
 
 - The [Windows setup preview](installation.md) includes its runtime, installs per user and supports Start menu and desktop shortcuts.
-- Local installation, same-version reinstall, launch and removal passed. Clean-machine testing, cross-version upgrades, installed audio verification and trusted signing are open.
+- Local installation, same-version reinstall, upgrade from 0.1.1 to 0.1.2, launch and removal passed. Clean-machine testing, installed audio verification and trusted signing are open.
 - Release configuration and installer artifacts do not make the product production-ready while Phase 1, runtime, and hardware gates are open.
 - User, installation, troubleshooting, developer, architecture, and hardware notes are present under `docs/`.
 

@@ -71,9 +71,7 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition/></Grid.RowDefinitions>
                     <StackPanel x:Name="Brand" Orientation="Horizontal" Margin="32,0,0,0" VerticalAlignment="Center">
-                        <Path Data="M 2,13 V 20 M 8,6 V 25 M 14,2 V 21 M 20,10 V 29 M 26,5 V 24 M 32,11 V 18"
-                              Stroke="{DynamicResource AccentPrimaryLightBrush}" StrokeThickness="4.1"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
+                        <Image Source="{StaticResource DualSyncMark}" Width="34" Height="34" VerticalAlignment="Center"/>
                         <TextBlock x:Name="BrandName" Text="DualSync" Margin="11,0,0,2" FontSize="21" FontWeight="SemiBold"
                                    FontFamily="{StaticResource DisplayFont}" Foreground="White" VerticalAlignment="Center"/>
                     </StackPanel>

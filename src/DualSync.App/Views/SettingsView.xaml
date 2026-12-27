@@ -120,8 +120,14 @@
                     <TextBlock Text="{Binding CaptureFormatText}" Style="{StaticResource MonoCaption}" Margin="0,0,0,8" />
                     <TextBlock Text="Each extra output has its own audio buffer. Adjust its delay manually in Sync."
                                Style="{StaticResource BodyMuted}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding ApplicationVersion, StringFormat=DualSync {0}}"
-                               Style="{StaticResource MonoCaption}" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,0" />
+                    <DockPanel Margin="0,16,0,0">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="View updates"
+                                ToolTip="Open official DualSync releases on GitHub" Click="OnViewUpdates"/>
+                        <TextBlock Text="{Binding ApplicationVersion, StringFormat=DualSync {0}}"
+                                   Style="{StaticResource MonoCaption}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                    </DockPanel>
+                    <TextBlock x:Name="UpdateHelp" Visibility="Collapsed" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Style="{StaticResource BodyMuted}" Text="Visit github.com/arunxdev-007/DualSync/releases to check for updates."/>
                 </StackPanel>
             </Border>
         </StackPanel>

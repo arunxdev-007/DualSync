@@ -29,6 +29,20 @@ public partial class SettingsView : System.Windows.Controls.UserControl
 
     public FrameworkElement Header => HeaderBlock;
 
+    private void OnViewUpdates(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "https://github.com/arunxdev-007/DualSync/releases") { UseShellExecute = true });
+            UpdateHelp.Visibility = Visibility.Collapsed;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            UpdateHelp.Visibility = Visibility.Visible;
+        }
+    }
+
     private void OnThemeClicked(object sender, RoutedEventArgs e)
     {
         if (sender is System.Windows.Controls.Button { Tag: string tag } swatch &&

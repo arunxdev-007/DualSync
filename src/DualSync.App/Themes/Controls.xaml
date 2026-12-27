@@ -3,6 +3,10 @@
                     xmlns:controls="clr-namespace:DualSync.App.Controls"
                     xmlns:anim="clr-namespace:DualSync.App.Animations">
 
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Assets/DualSyncMark.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
     <!-- Glass Panel Card -->

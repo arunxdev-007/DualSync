@@ -2,11 +2,11 @@
 
 Play system audio on multiple outputs. Choose your usual output in system settings, then select additional speakers or headphones in DualSync.
 
-**[Download DualSync Setup for Windows x64 · 0.1.1 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.1-preview/DualSync-Setup-0.1.1-win-x64-unsigned-preview.exe)** · [Release notes and checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.1-preview)
+**[Download DualSync Setup for Windows x64 · 0.1.2 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.2-preview/DualSync-Setup-0.1.2-win-x64-unsigned-preview.exe)** · [Release notes and checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.2-preview)
 
 **Unsigned preview.** Windows SmartScreen may warn or block installation. Keep Windows protections enabled. If blocked, wait for a signed release or contact your administrator.
 
-Exit any running copy first. Setup includes the runtime and creates a Start menu entry and optional desktop shortcut. No ZIP extraction is required. [Installation and removal guide](docs/installation.md)
+Already installed? Exit DualSync from the tray and run Setup to upgrade in place. Starting with 0.1.2, **Settings → View updates** opens the public releases page. Setup includes the runtime and creates a Start menu entry and optional desktop shortcut. No ZIP extraction is required. [Installation and removal guide](docs/installation.md)
 
 | Platform | Desktop app | Audio path | Status |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ The [GitHub workflow](.github/workflows/build.yml) builds self-contained preview
 
 ## Project status
 
-**Phase 1 remains OPEN.** The 0.1.1 Windows packaging check passed 89 tests with six opt-in checks skipped. Previous builds were tested with OnePlus Nord Buds 3r and Realtek speakers. Physical loss of the extra output alone and changed-ID reconnection remain unverified. Repeat the live routing checks after changes to the application.
+**Phase 1 remains OPEN.** The 0.1.2 Windows packaging check passed 89 tests with six opt-in checks skipped. Previous builds were tested with OnePlus Nord Buds 3r and Realtek speakers. Physical loss of the extra output alone and changed-ID reconnection remain unverified. Repeat the live routing checks after changes to the application.
 
 The delay slider specifies a manual queue offset. Automatic queue drift correction applies only to virtual routing. Two endpoint profiles of one headset are still one physical device.
 
@@ -92,7 +92,7 @@ After building, launch:
 .\src\DualSync.App\bin\Debug\net10.0-windows\DualSync.App.exe
 ```
 
-Release installer packaging is documented in [installation](docs/installation.md). The current installer has not passed clean-machine install/uninstall or runtime audio acceptance.
+Release installer packaging is documented in [installation](docs/installation.md). The local upgrade from 0.1.1 to 0.1.2 preserved preferences and profiles. Clean-machine and installed audio checks remain open.
 
 ## Documentation
 

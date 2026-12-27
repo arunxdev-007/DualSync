@@ -1,5 +1,9 @@
 # DualSync verification record
 
+## Windows installer preview 0.1.2
+
+The Windows x64 development PC upgraded from the per-user 0.1.1 preview to 0.1.2. The registered version, install directory, bundled runtime, Start menu and desktop shortcut targets, and installed icon were checked. Profile database and preference file hashes matched across the upgrade. The desktop shortcut launched a responsive 0.1.2 window. Automated motion checks and 120 detached page renders passed. The new Settings link opens the release list for manual updates. Clean-machine acceptance, code signing and installed audio checks remain open.
+
 ## Windows installer preview 0.1.1
 
 The Windows x64 Release solution and Desktop test project built with zero warnings and errors. Core (8), Audio (45), Devices (9), Infrastructure (4), Platform.Windows (16) and Desktop (7) passed. Six opt-in Windows tests were skipped. No test was blocked by Application Control in this run.

@@ -71,22 +71,7 @@
                     <TranslateTransform x:Name="LogoShift" X="0" Y="8" />
                 </TransformGroup>
             </StackPanel.RenderTransform>
-            <Border Width="60"
-                    Height="60"
-                    CornerRadius="18"
-                    HorizontalAlignment="Center"
-                    Background="{DynamicResource AccentGradientBrush}">
-                <Border.Effect>
-                    <DropShadowEffect Color="#8B5CF6" BlurRadius="26" ShadowDepth="0" Opacity="0.45" />
-                </Border.Effect>
-                <Path Data="M 4,12 C 7,5 10,19 13,12 C 16,5 19,17 21,12"
-                      Stroke="White"
-                      StrokeThickness="2.2"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round"
-                      Stretch="Uniform"
-                      Margin="13" />
-            </Border>
+            <Image Source="{StaticResource DualSyncMark}" Width="68" Height="68" HorizontalAlignment="Center"/>
             <TextBlock Text="DualSync"
                        FontFamily="{StaticResource DisplayFont}"
                        FontSize="24"

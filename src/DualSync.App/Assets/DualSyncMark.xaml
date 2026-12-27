@@ -1,0 +1,53 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DrawingImage x:Key="DualSyncMark">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0H256V256H0Z"/>
+                <GeometryDrawing Geometry="M128,4 C224,4 252,16 252,128 S224,252 128,252 4,240 4,128 32,4 128,4Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0.2,0" EndPoint="0.8,1">
+                            <GradientStop Offset="0" Color="#262A4D"/>
+                            <GradientStop Offset="0.6" Color="#101125"/>
+                            <GradientStop Offset="1" Color="#1F1645"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Pen>
+                        <Pen Thickness="3" Brush="#595885"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- Two signal bars lead into a split D. The opening echoes the bars. -->
+                <GeometryDrawing Geometry="M47,110 V146 M85,78 V178">
+                    <GeometryDrawing.Pen>
+                        <Pen Thickness="25" StartLineCap="Round" EndLineCap="Round">
+                            <Pen.Brush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0.9,1">
+                                    <GradientStop Offset="0" Color="#9DFFF2"/>
+                                    <GradientStop Offset="1" Color="#40C9FF"/>
+                                </LinearGradientBrush>
+                            </Pen.Brush>
+                        </Pen>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M125,83 V54 H131 C175,54 209,85 209,128 S175,202 131,202 H125 V173">
+                    <GeometryDrawing.Pen>
+                        <Pen Thickness="27" StartLineCap="Round" EndLineCap="Round" LineJoin="Round">
+                            <Pen.Brush>
+                                <LinearGradientBrush StartPoint="0.2,0" EndPoint="0.65,1">
+                                    <GradientStop Offset="0" Color="#C8F6FF"/>
+                                    <GradientStop Offset="0.44" Color="#8EA9FF"/>
+                                    <GradientStop Offset="1" Color="#B074FF"/>
+                                </LinearGradientBrush>
+                            </Pen.Brush>
+                        </Pen>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M125,128 H154">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#F8F9FF" Thickness="26" StartLineCap="Round" EndLineCap="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

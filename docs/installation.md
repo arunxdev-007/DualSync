@@ -1,6 +1,6 @@
 # Install DualSync on Windows
 
-[Download Setup for Windows x64 · 0.1.1 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.1-preview/DualSync-Setup-0.1.1-win-x64-unsigned-preview.exe) · [Release notes and SHA-256 checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.1-preview)
+[Download Setup for Windows x64 · 0.1.2 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.2-preview/DualSync-Setup-0.1.2-win-x64-unsigned-preview.exe) · [Release notes and SHA-256 checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.2-preview)
 
 **Unsigned preview.** Windows SmartScreen may warn about an unrecognized app or unknown publisher. If Windows blocks the file, leave the protection in place. Wait for a trusted signed release or contact your administrator. A matching checksum verifies file integrity only. See [Microsoft’s SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 
@@ -13,6 +13,10 @@ Setup installs for the current account under `%LOCALAPPDATA%\Programs\DualSync`.
 
 To uninstall, reset any apps routed to a virtual device to **Default** in Windows Volume mixer, exit DualSync, then open **Settings → Apps → Installed apps → DualSync → Uninstall**. The uninstaller keeps profiles and preferences under `%LOCALAPPDATA%\DualSync`.
 
+## Upgrade an existing copy
+
+Versions 0.1.0 and 0.1.1 do not receive automatic updates. Exit DualSync from its tray menu first. Run the new Setup on the same Windows account. Setup upgrades 0.1.1 in place. After using the portable ZIP, launch the installed copy from Start instead of the old extracted executable. In version 0.1.2 and later, **Settings → View updates** opens the GitHub release list. No code is downloaded or installed in the background.
+
 ## Build a preview
 
 Use Windows x64, the .NET SDK pinned in [global.json](../global.json), NuGet access, and [Inno Setup 7](https://jrsoftware.org/inno-setup/downloads). Check the compiler’s license for your distribution. From the repository root run
@@ -21,10 +25,12 @@ Use Windows x64, the .NET SDK pinned in [global.json](../global.json), NuGet acc
 .\installer\Build-Installer.ps1 -UnsignedPreview
 ```
 
-The script publishes a self-contained win-x64 build to a fresh directory, compiles Setup and writes the executable and a SHA-256 file to `artifacts\installer`. Use `-CompilerPath` if the compiler is installed elsewhere. Verify a download in PowerShell with
+The vector icon is stored in `src/DualSync.App/Assets/DualSyncMark.xaml`. After changing it, run `powershell.exe -NoProfile -STA -File tools\Build-WindowsIcon.ps1` to regenerate the multi-size Windows icon.
+
+The setup script publishes a self-contained win-x64 build to a fresh directory, compiles Setup and writes the executable and a SHA-256 file to `artifacts\installer`. Use `-CompilerPath` if the compiler is installed elsewhere. Verify a download in PowerShell with
 
 ```powershell
-Get-FileHash .\DualSync-Setup-0.1.1-win-x64-unsigned-preview.exe -Algorithm SHA256
+Get-FileHash .\DualSync-Setup-0.1.2-win-x64-unsigned-preview.exe -Algorithm SHA256
 ```
 
 Compare the hash to the release checksum. Publish only the intended installer and its matching checksum.
