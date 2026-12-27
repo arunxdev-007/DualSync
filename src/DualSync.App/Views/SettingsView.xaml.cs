@@ -13,6 +13,9 @@ public partial class SettingsView : System.Windows.Controls.UserControl, IDispos
     public SettingsView()
     {
         InitializeComponent();
+#if STORE_BUILD
+        UpdateButton.Visibility = Visibility.Collapsed;
+#endif
         Loaded += (_, _) =>
         {
             ThemeManager.ThemeChanged += OnThemeChanged;
@@ -32,13 +35,20 @@ public partial class SettingsView : System.Windows.Controls.UserControl, IDispos
 
     private readonly CancellationTokenSource _shutdown = new();
     private ReleaseUpdate? _update;
+#if !STORE_BUILD
     private bool _started;
+#endif
     private bool _busy;
     internal event Action<Version>? UpdateAvailable;
     internal event Action? UpdateStarted;
 
     internal async void StartChecks()
     {
+#if STORE_BUILD
+        Status("Updates are managed by Microsoft Store.");
+        await Task.CompletedTask;
+        return;
+#else
         if (_started) return;
         _started = true;
         using var timer = new PeriodicTimer(TimeSpan.FromHours(24));
@@ -49,6 +59,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl, IDispos
             while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) { }
+#endif
     }
 
     public void Dispose()
