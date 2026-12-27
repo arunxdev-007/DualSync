@@ -29,6 +29,10 @@ public partial class MainWindow : System.Windows.Window, IDisposable
     public MainWindow()
     {
         InitializeComponent();
+        SettingsPage.UpdateStarted += () => OnTrayExitRequested(this, EventArgs.Empty);
+        SettingsPage.UpdateAvailable += version =>
+            ToastHost.Show($"DualSync {version} available", "Open Settings to install the update.", ToastSeverity.Success);
+        Loaded += (_, _) => SettingsPage.StartChecks();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "DualSync.ico");
@@ -235,6 +239,7 @@ public partial class MainWindow : System.Windows.Window, IDisposable
             return;
         }
         _closing = true;
+        SettingsPage.Dispose();
         IsEnabled = false;
 
         // Leave WPF's Closing event first; run graceful fade in parallel with cleanup so audio shutdown is never delayed.

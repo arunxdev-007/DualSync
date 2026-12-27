@@ -119,3 +119,17 @@ $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvaria
 [IO.File]::WriteAllText("$setup.sha256", "$hash  $baseName.exe" + [Environment]::NewLine, [Text.Encoding]::ASCII)
 Write-Host "Installer: $setup"
 Write-Host "SHA256: $hash"
+$keyName = 'DualSync.Update.v1'
+if ([Security.Cryptography.CngKey]::Exists($keyName)) {
+    $key = [Security.Cryptography.CngKey]::Open($keyName)
+    $signer = [Security.Cryptography.ECDsaCng]::new($key)
+    try {
+        $payload = [Text.Encoding]::ASCII.GetBytes("$baseName.exe`n$hash")
+        [IO.File]::WriteAllBytes("$setup.sig", $signer.SignData($payload, [Security.Cryptography.HashAlgorithmName]::SHA256))
+    } finally {
+        $signer.Dispose()
+        $key.Dispose()
+    }
+} else {
+    Write-Warning 'No DualSync update key. This build cannot be distributed through in-app updates.'
+}

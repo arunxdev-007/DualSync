@@ -1,3 +1,4 @@
+using DualSync.Platform.Windows;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -7,7 +8,7 @@ using DualSync.App.ViewModels;
 
 namespace DualSync.App.Views;
 
-public partial class SettingsView : System.Windows.Controls.UserControl
+public partial class SettingsView : System.Windows.Controls.UserControl, IDisposable
 {
     public SettingsView()
     {
@@ -29,17 +30,94 @@ public partial class SettingsView : System.Windows.Controls.UserControl
 
     public FrameworkElement Header => HeaderBlock;
 
-    private void OnViewUpdates(object sender, RoutedEventArgs e)
+    private readonly CancellationTokenSource _shutdown = new();
+    private ReleaseUpdate? _update;
+    private bool _started;
+    private bool _busy;
+    internal event Action<Version>? UpdateAvailable;
+    internal event Action? UpdateStarted;
+
+    internal async void StartChecks()
     {
+        if (_started) return;
+        _started = true;
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(24));
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                "https://github.com/arunxdev-007/DualSync/releases") { UseShellExecute = true });
-            UpdateHelp.Visibility = Visibility.Collapsed;
+            var token = _shutdown.Token;
+            do { await CheckAsync(); }
+            while (await timer.WaitForNextTickAsync(token));
         }
-        catch (System.ComponentModel.Win32Exception)
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose()
+    {
+        _shutdown.Cancel();
+        _shutdown.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    private void Status(string message)
+    {
+        UpdateHelp.Text = message;
+        UpdateHelp.Visibility = Visibility.Visible;
+    }
+
+    private async Task CheckAsync()
+    {
+        if (_busy || _shutdown.IsCancellationRequested) return;
+        _busy = true;
+        UpdateButton.IsEnabled = false;
+        Status("Checking GitHub for updates…");
+        try
         {
-            UpdateHelp.Visibility = Visibility.Visible;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            var current = Version.Parse(typeof(SettingsView).Assembly
+                .GetCustomAttributes(typeof(System.Reflection.AssemblyFileVersionAttribute), false)
+                .Cast<System.Reflection.AssemblyFileVersionAttribute>().Single().Version);
+            var found = await ReleaseUpdate.CheckAsync(current, timeout.Token);
+            timeout.Token.ThrowIfCancellationRequested();
+            if (found != null && _update?.Version != found.Version) UpdateAvailable?.Invoke(found.Version);
+            _update = found;
+            UpdateButton.Content = found == null ? "Check for updates" : "Install update";
+            Status(found == null ? "No newer compatible update found. Checks daily." :
+                $"DualSync {found.Version} available · {found.Size / 1000000} MB. Installation restarts DualSync.");
+        }
+        catch (Exception) { Status("Couldn’t check GitHub. Try again later."); }
+        finally { _busy = false; UpdateButton.IsEnabled = true; }
+    }
+
+    private async void OnViewUpdates(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        if (_update is not { } release) { await CheckAsync(); return; }
+        var warning = release.FileName.Contains("unsigned") ?
+            "This preview has no Windows publisher signature. Windows may block it. Keep security protections enabled.\n\n" : "";
+        if (System.Windows.MessageBox.Show(Window.GetWindow(this),
+            warning + $"Download and install DualSync {release.Version}? Routing will stop and DualSync will restart.",
+            "Update DualSync", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel)
+            != MessageBoxResult.OK) return;
+        _busy = true;
+        UpdateButton.IsEnabled = false;
+        Status("Downloading and verifying the installer…");
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(10));
+            var path = await release.DownloadAsync(timeout.Token);
+            timeout.Token.ThrowIfCancellationRequested();
+            using var setup = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path,
+                "/SILENT /NORESTART /DUALSYNCUPDATE=1") { UseShellExecute = true });
+            if (setup == null) throw new InvalidOperationException();
+            UpdateStarted?.Invoke();
+        }
+        catch (Exception)
+        {
+            Status("Update cancelled, blocked or unverifiable. Please retry later.");
+            _busy = false;
+            UpdateButton.IsEnabled = true;
         }
     }
 

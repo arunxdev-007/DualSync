@@ -2,11 +2,11 @@
 
 Play system audio on multiple outputs. Choose your usual output in system settings, then select additional speakers or headphones in DualSync.
 
-**[Download DualSync Setup for Windows x64 · 0.1.2 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.2-preview/DualSync-Setup-0.1.2-win-x64-unsigned-preview.exe)** · [Release notes and checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.2-preview)
+**[Download DualSync Setup for Windows x64 · 0.1.3 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.3-preview/DualSync-Setup-0.1.3-win-x64-unsigned-preview.exe)** · [Release notes and checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.3-preview)
 
 **Unsigned preview.** Windows SmartScreen may warn or block installation. Keep Windows protections enabled. If blocked, wait for a signed release or contact your administrator.
 
-Already installed? Exit DualSync from the tray and run Setup to upgrade in place. Starting with 0.1.2, **Settings → View updates** opens the public releases page. Setup includes the runtime and creates a Start menu entry and optional desktop shortcut. No ZIP extraction is required. [Installation and removal guide](docs/installation.md)
+**Updating from 0.1.2 or earlier?** Exit DualSync from the tray and run Setup once. Start the installed copy. Beginning with 0.1.3, Windows checks GitHub on launch and daily. Choose **Settings → Install update** when available. Confirm to download, verify, install and restart. Routing stops during installation. Windows security checks still apply. [Installation guide](https://github.com/arunxdev-007/DualSync/blob/main/docs/installation.md)
 
 | Platform | Desktop app | Audio path | Status |
 | --- | --- | --- | --- |

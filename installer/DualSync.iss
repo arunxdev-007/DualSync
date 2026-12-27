@@ -56,9 +56,15 @@ Name: "{autoprograms}\DualSync"; Filename: "{app}\DualSync.App.exe"; WorkingDir:
 Name: "{autodesktop}\DualSync"; Filename: "{app}\DualSync.App.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\DualSync.App.exe"; Flags: nowait; Check: IsAppUpdate
 Filename: "{app}\DualSync.App.exe"; Description: "Launch DualSync"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function IsAppUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:DUALSYNCUPDATE|0}') = '1');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   RunKey, Command: String;
