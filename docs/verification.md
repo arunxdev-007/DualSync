@@ -1,5 +1,13 @@
 # DualSync verification record
 
+## Windows installer preview 0.1.1
+
+The Windows x64 Release solution and Desktop test project built with zero warnings and errors. Core (8), Audio (45), Devices (9), Infrastructure (4), Platform.Windows (16) and Desktop (7) passed. Six opt-in Windows tests were skipped. No test was blocked by Application Control in this run.
+
+Inno Setup 7.1.1 produced an explicitly unsigned preview. On the development PC, the per-user install and same-version reinstall registered the application and both shortcuts. Uninstall removed the program directory, shortcuts and Installed apps entry. The profile database and preferences file had identical hashes before installation and after removal. A fresh install launched from the Start menu and loaded the bundled runtime from the install directory. Missing signing credentials were rejected when a signed build was requested.
+
+**Phase 1 remains OPEN.** A clean Windows machine, upgrades across versions, actual signed installation, downloaded-file SmartScreen behavior, and audio through the installed copy were not tested in this pass.
+
 ## Desktop animation upgrade • Windows x64
 
 **Phase 1 remains OPEN.** The Windows Release app opened and responded with the saved Electric Violet preference. No physical duplication, synchronization or disconnect test was performed in this pass.

@@ -1,39 +1,44 @@
-# Installation and release packaging
+# Install DualSync on Windows
 
-## Current installer status
+[Download Setup for Windows x64 · 0.1.1 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.1-preview/DualSync-Setup-0.1.1-win-x64-unsigned-preview.exe) · [Release notes and SHA-256 checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.1-preview)
 
-The repository contains an Inno Setup script and build script. The last successful run generated `artifacts/installer/DualSync-Setup-0.1.0-win-x64.exe`. This installer has not been run on a clean machine; installation, upgrade, launch, uninstall, and preservation of user settings have not been verified. The generated setup is unsigned and is not a production release.
+**Unsigned preview.** Windows SmartScreen may warn about an unrecognized app or unknown publisher. If Windows blocks the file, leave the protection in place. Wait for a trusted signed release or contact your administrator. A matching checksum verifies file integrity only. See [Microsoft’s SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 
-The installer is framework-dependent. It checks for the 64-bit .NET Desktop Runtime 10.0 before installing DualSync. WPF requires the Desktop Runtime, not only the base .NET runtime. Obtain the supported x64 runtime from [Microsoft's .NET Windows installation guide](https://learn.microsoft.com/en-us/dotnet/core/install/windows). .NET 10's Windows support table currently limits Windows 10 to LTSC and Enterprise editions; validate the exact edition and servicing lifecycle before deployment.
+1. Exit an older copy of DualSync from the notification area. Closing the window may leave audio routing active.
+2. Download the setup executable from the release. Setup includes the .NET desktop runtime. No ZIP extraction, separate runtime download or administrator rights are normally required.
+3. Run Setup if permitted. The desktop shortcut is optional. Open DualSync from the Start menu.
+4. Before starting a virtual route, lower both device volumes. Read the [virtual routing guide](../README.md#synchronized-windows-playback-for-individual-apps) to choose your audio source.
 
-## Build the installer
+Setup installs for the current account under `%LOCALAPPDATA%\Programs\DualSync`. The earlier portable version remains in its original folder. If you used **Start with Windows** in a portable copy, turn it off in that copy and re-enable it in the installed app.
 
-Requirements:
+To uninstall, reset any apps routed to a virtual device to **Default** in Windows Volume mixer, exit DualSync, then open **Settings → Apps → Installed apps → DualSync → Uninstall**. The uninstaller keeps profiles and preferences under `%LOCALAPPDATA%\DualSync`.
 
-- Windows x64.
-- .NET 10 SDK (the repository pins the SDK in `global.json`).
-- Inno Setup 7. The script was built with Inno Setup 7.1.1. The official project lists 7.x as its recommended version: [Inno Setup downloads](https://jrsoftware.org/inno-setup/downloads).
-- NuGet access for restore.
+## Build a preview
 
-From the repository root:
+Use Windows x64, the .NET SDK pinned in [global.json](../global.json), NuGet access, and [Inno Setup 7](https://jrsoftware.org/inno-setup/downloads). Check the compiler’s license for your distribution. From the repository root run
 
 ```powershell
-.\installer\Build-Installer.ps1
+.\installer\Build-Installer.ps1 -UnsignedPreview
 ```
 
-The script publishes `src/DualSync.App/DualSync.App.csproj` in Release for `win-x64`, then invokes `ISCC.exe` on `installer/DualSync.iss`. The output goes to the ignored `artifacts/installer` directory. Supply a nonstandard compiler path with `-CompilerPath`.
+The script publishes a self-contained win-x64 build to a fresh directory, compiles Setup and writes the executable and a SHA-256 file to `artifacts\installer`. Use `-CompilerPath` if the compiler is installed elsewhere. Verify a download in PowerShell with
 
-Inno Setup's official documentation explains [command-line compilation](https://jrsoftware.org/inno-setup/documentation/topic_compilercmdline.htm). Review the Inno Setup license for the distribution context; the official project asks commercial users to purchase a license.
+```powershell
+Get-FileHash .\DualSync-Setup-0.1.1-win-x64-unsigned-preview.exe -Algorithm SHA256
+```
 
-## Install, upgrade, and uninstall checks still required
+Compare the hash to the release checksum. Publish only the intended installer and its matching checksum.
 
-On a clean approved Windows x64 test machine with the .NET Desktop Runtime 10.0 installed:
+## Build with trusted signing
 
-1. Install the setup package and confirm Start menu and optional desktop shortcuts.
-2. Launch DualSync and check profile/database creation, endpoint enumeration, tray behavior, and logs.
-3. Install a newer build over the same version and confirm the existing profile/settings database is preserved.
-4. Uninstall from Windows installed apps and confirm the application files and shortcuts are removed.
-5. Confirm user data under `%LocalAppData%\DualSync` is retained unless an explicit data-removal option is added in a later release.
-6. Repeat audio capture and multi-output acceptance checks after installation.
+Provide a valid code-signing identity with a private key in the current user's Personal certificate store and Windows SDK SignTool on PATH (or supply `-SignToolPath`). Keep credentials out of the repository. Supply the certificate thumbprint in the environment and run
 
-Do not distribute the current unsigned package as a production release. Add a trusted signing identity and timestamped signing step before public distribution, then validate SmartScreen and update behavior.
+```powershell
+.\installer\Build-Installer.ps1 -CertificateThumbprint $env:DUALSYNC_SIGNING_THUMBPRINT
+```
+
+The script signs DualSync binaries with SHA-256 and an RFC 3161 timestamp. Pass `-TimestampUrl` to choose a different timestamp service. [Inno Setup signing](https://jrsoftware.org/ishelp/topic_setup_signtool.htm) covers Setup and the uninstaller. The build verifies the expected publisher certificate and timestamp on the app binaries and installer. Verify the installed uninstaller separately. The signing path still needs an end-to-end run with a trusted certificate. Newly signed downloads can still trigger SmartScreen until they gain reputation.
+
+## Release checks
+
+Test installation as a standard user on a clean Windows x64 machine without .NET. Check app launch, shortcuts, installed audio routing, upgrades from an older version, startup registration, and removal with profile retention. See [verification notes](verification.md) for completed checks.

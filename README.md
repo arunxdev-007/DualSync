@@ -2,6 +2,12 @@
 
 Play system audio on multiple outputs. Choose your usual output in system settings, then select additional speakers or headphones in DualSync.
 
+**[Download DualSync Setup for Windows x64 · 0.1.1 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.1-preview/DualSync-Setup-0.1.1-win-x64-unsigned-preview.exe)** · [Release notes and checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.1-preview)
+
+**Unsigned preview.** Windows SmartScreen may warn or block installation. Keep Windows protections enabled. If blocked, wait for a signed release or contact your administrator.
+
+Exit any running copy first. Setup includes the runtime and creates a Start menu entry and optional desktop shortcut. No ZIP extraction is required. [Installation and removal guide](docs/installation.md)
+
 | Platform | Desktop app | Audio path | Status |
 | --- | --- | --- | --- |
 | Windows x64 | WPF | WASAPI loopback with independent playback workers | Phase 1, hardware checks open |
@@ -41,7 +47,7 @@ The [GitHub workflow](.github/workflows/build.yml) builds self-contained preview
 
 ## Project status
 
-**Phase 1 remains OPEN.** A previous build passed 67 distinct tests across regular and opt-in runs, including recovery with OnePlus Nord Buds 3r as primary and Realtek speakers as the extra output. Physical loss of the extra output alone and changed-ID reconnection remain unverified. Repeat the live routing checks after changes to the application.
+**Phase 1 remains OPEN.** The 0.1.1 Windows packaging check passed 89 tests with six opt-in checks skipped. Previous builds were tested with OnePlus Nord Buds 3r and Realtek speakers. Physical loss of the extra output alone and changed-ID reconnection remain unverified. Repeat the live routing checks after changes to the application.
 
 The delay slider specifies a manual queue offset. Automatic queue drift correction applies only to virtual routing. Two endpoint profiles of one headset are still one physical device.
 

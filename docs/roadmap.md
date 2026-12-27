@@ -100,9 +100,8 @@ Still required:
 **Implementation status: IMPLEMENTED WITH KNOWN GAPS**  
 **Release acceptance: OPEN**
 
-- `installer/Build-Installer.ps1` publishes a Release `win-x64` app and invokes Inno Setup 7.1.1. The current script successfully produced `artifacts/installer/DualSync-Setup-0.1.0-win-x64.exe`.
-- The installer is framework-dependent and checks for the x64 .NET Desktop Runtime 10.0. The Inno Setup output is unsigned.
-- Clean installation, upgrades, settings retention and uninstall remain untested.
+- The [Windows setup preview](installation.md) includes its runtime, installs per user and supports Start menu and desktop shortcuts.
+- Local installation, same-version reinstall, launch and removal passed. Clean-machine testing, cross-version upgrades, installed audio verification and trusted signing are open.
 - Release configuration and installer artifacts do not make the product production-ready while Phase 1, runtime, and hardware gates are open.
 - User, installation, troubleshooting, developer, architecture, and hardware notes are present under `docs/`.
 
