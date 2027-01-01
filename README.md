@@ -2,6 +2,8 @@
 
 Play system audio on multiple outputs. Choose your usual output in system settings, then select additional speakers or headphones in DualSync.
 
+<img width="1920" height="1080" alt="DualSync-screenshot" src="https://github.com/user-attachments/assets/44caa6b0-143c-4788-a967-9e71a5b73846" />
+
 **[Download DualSync Setup for Windows x64 · 0.1.3 preview](https://github.com/arunxdev-007/DualSync/releases/download/v0.1.3-preview/DualSync-Setup-0.1.3-win-x64-unsigned-preview.exe)** · [Release notes and checksum](https://github.com/arunxdev-007/DualSync/releases/tag/v0.1.3-preview)
 
 **Unsigned preview.** Windows SmartScreen may warn or block installation. Keep Windows protections enabled. If blocked, wait for a signed release or contact your administrator.
